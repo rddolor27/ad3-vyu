@@ -33,6 +33,8 @@ pub enum TestRunError {
     ToolMissing(&'static str),
     #[error("refused: {0}")]
     Refused(String),
+    #[error("not a valid device serial: {0}")]
+    BadSerial(String),
     #[error("{0} already has a Maestro run")]
     Busy(String),
     #[error("no such run: {0}")]
@@ -124,6 +126,12 @@ pub struct TestFolder {
     pub flows: Vec<String>,
     pub projects: Vec<String>,
     pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EnvVar {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -218,6 +226,10 @@ impl TestHub {
         Ok(())
     }
 
+    fn release(&self, serials: &[String]) {
+        lock(&self.busy).retain(|serial| !serials.contains(serial));
+    }
+
     pub fn stop(&self, id: &str) -> Result<(), TestRunError> {
         let batch = lock(&self.runs)
             .iter()
@@ -260,15 +272,19 @@ impl TestHub {
 
     pub async fn start(self: &Arc<Self>, spec: RunSpec) -> Result<Vec<TestRun>, TestRunError> {
         let jobs = match spec {
-            RunSpec::Maestro(spec) => vec![maestro::prepare(&self.app, spec).await?],
+            RunSpec::Maestro(spec) => {
+                let serials = spec.serials.clone();
+                self.reserve(&serials)?;
+                match maestro::prepare(&self.app, spec).await {
+                    Ok(job) => vec![job],
+                    Err(e) => {
+                        self.release(&serials);
+                        return Err(e);
+                    }
+                }
+            }
             RunSpec::Playwright(spec) => playwright::prepare(&self.app, spec).await?,
         };
-        let devices: Vec<String> = jobs
-            .iter()
-            .filter(|job| job.kind == RunKind::Maestro)
-            .flat_map(|job| job.serials.iter().cloned())
-            .collect();
-        self.reserve(&devices)?;
         let batch = format!("batch-{:012x}", rand::random::<u64>() >> 16);
         let runs: Vec<TestRun> = jobs
             .iter()
@@ -335,14 +351,20 @@ impl TestHub {
             for serial in &serials {
                 self.locks.unlock(serial);
             }
-            lock(&self.busy).retain(|serial| !serials.contains(serial));
+            self.release(&serials);
             self.mark(&serials, &format!("■ Maestro run ended: {status:?}"));
         }
+        let screenshots = if drives {
+            maestro::screenshots(&dir).await
+        } else {
+            Vec::new()
+        };
         self.update(id, |run| {
             run.status = status;
             run.error = error;
             run.exit_code = exit_code;
             run.results = results;
+            run.screenshots = screenshots;
             run.ended_at_ms = Some(now_ms());
         });
         tracing::info!(id, ?status, ?exit_code, "test run ended");
@@ -510,6 +532,15 @@ pub async fn start_codegen(
 ) -> Result<TerminalStarted, String> {
     let command = playwright::codegen(PathBuf::from(folder), &browser, &url).await;
     open_terminal(&terminals, command).await
+}
+
+#[tauri::command]
+pub async fn start_maestro_studio(
+    app: AppHandle,
+    terminals: State<'_, TerminalHub>,
+    serial: String,
+) -> Result<TerminalStarted, String> {
+    open_terminal(&terminals, maestro::studio(&app, serial).await).await
 }
 
 #[tauri::command]

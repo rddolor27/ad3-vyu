@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -56,4 +56,18 @@ pub fn java_home() -> Option<PathBuf> {
                 r"C:\Program Files\Android\Android Studio\jbr",
             ))
         })
+}
+
+pub fn is_batch(program: &Path) -> bool {
+    program
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd"))
+}
+
+// cmd.exe parses a batch file's arguments again: these characters would escape the quoting.
+pub fn cmd_safe(arg: &str) -> bool {
+    !arg.is_empty()
+        && !arg
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '"' | '%' | '^' | '&' | '|' | '<' | '>' | '!'))
 }

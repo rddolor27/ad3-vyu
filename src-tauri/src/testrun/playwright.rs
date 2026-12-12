@@ -265,6 +265,7 @@ fn node_command(cli: &Cli, folder: &Path, title: String, args: Vec<String>) -> R
         serial: None,
         sdk_adb: false,
         kill_tree: true,
+        shown_args: None,
     }
 }
 

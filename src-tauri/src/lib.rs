@@ -162,6 +162,7 @@ pub fn run() {
             testrun::show_test_report,
             testrun::start_codegen,
             testrun::start_ui_mode,
+            testrun::start_maestro_studio,
             emulator::list_avds,
             emulator::start_emulator,
             emulator::stop_emulator,

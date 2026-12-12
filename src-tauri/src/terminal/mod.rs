@@ -77,6 +77,8 @@ pub struct RunCommand {
     pub serial: Option<String>,
     pub sdk_adb: bool,
     pub kill_tree: bool,
+    // Shown and logged in place of `args`, which may carry secrets.
+    pub shown_args: Option<Vec<String>>,
 }
 
 impl RunCommand {
@@ -85,8 +87,9 @@ impl RunCommand {
             .program
             .file_name()
             .map(|n| n.to_string_lossy().into_owned());
+        let args = self.shown_args.as_ref().unwrap_or(&self.args);
         std::iter::once(name.unwrap_or_default())
-            .chain(self.args.iter().cloned())
+            .chain(args.iter().cloned())
             .collect::<Vec<_>>()
             .join(" ")
     }
