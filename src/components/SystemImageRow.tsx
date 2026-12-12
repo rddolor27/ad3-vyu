@@ -83,7 +83,7 @@ export const SystemImageRow = ({
 					>
 						{title}
 					</strong>
-					<span className='avd-state'>
+					<span className='state-label'>
 						<span className={`dot ${status.tone}`} />
 						{status.text}
 					</span>

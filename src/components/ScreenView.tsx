@@ -25,6 +25,7 @@ import { type Note, useNote } from '../state/note'
 import { useScreenCapture } from '../state/screen-capture'
 import { registerTap, tapKey } from '../video/frame-taps'
 import type { WorkerEvent, WorkerInit, WorkerRequest } from '../video/protocol'
+import { BrandMark } from './BrandMark'
 import { CaptureButtons } from './CaptureButtons'
 import { IconButton } from './IconButton'
 import { RotationLockMenu } from './RotationLockMenu'
@@ -764,15 +765,28 @@ export const ScreenView = ({
 			)}
 			<div className='screen-host' ref={hostRef}>
 				{phase.kind === 'starting' && !stale && (
-					<div className='screen-overlay'>Starting mirror…</div>
+					<div className='screen-overlay'>
+						<span className='overlay-status'>
+							<BrandMark live />
+							Starting mirror…
+						</span>
+					</div>
 				)}
 				{phase.kind === 'streaming' && !hasFrame && !stale && (
 					<div className='screen-overlay faint'>
-						Waiting for video…
+						<span className='overlay-status'>
+							<BrandMark live />
+							Waiting for video…
+						</span>
 					</div>
 				)}
 				{stale && phase.kind !== 'error' && (
-					<div className='screen-overlay faint'>Reconnecting…</div>
+					<div className='screen-overlay faint'>
+						<span className='overlay-status'>
+							<BrandMark live />
+							Reconnecting…
+						</span>
+					</div>
 				)}
 				{phase.kind === 'error' && (
 					<div className='screen-overlay err'>

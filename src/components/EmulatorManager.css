@@ -299,14 +299,6 @@
 	white-space: nowrap;
 }
 
-.avd-state {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--muted);
-	font-size: 12px;
-}
-
 .avd-meta {
 	display: flex;
 	flex-wrap: wrap;
@@ -319,7 +311,7 @@
 .avd-chip {
 	padding: 0 8px;
 	border: 1px solid var(--border);
-	border-radius: 10px;
+	border-radius: 4px;
 	font-size: 11px;
 	white-space: nowrap;
 }

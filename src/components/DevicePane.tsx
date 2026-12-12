@@ -13,6 +13,7 @@ import { useDeviceRecording } from '../state/device-recording'
 import { useElapsedMs } from '../state/elapsed'
 import { useNote } from '../state/note'
 import { AppMenu } from './AppMenu'
+import { BrandMark } from './BrandMark'
 import { RecordingTimer } from './CaptureButtons'
 import { CustomerScreens, useCustomerDisplays } from './CustomerScreens'
 import { FileExplorer } from './FileExplorer'
@@ -123,7 +124,8 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 			<header className='pane-header'>
 				<h1>{device.name}</h1>
 				<span className='tab-serial'>{device.serial}</span>
-				<span className={`badge ${tone}`}>
+				<span className='state-label'>
+					<span className={`dot ${tone}`} />
 					{stateLabel(device) ?? device.state}
 				</span>
 				{isEmulator(device.serial) && online && (
@@ -214,12 +216,12 @@ const StartingScreen = ({
 	elapsedMs,
 }: StartingScreenProps): JSX.Element => (
 	<div className='starting-screen'>
+		<BrandMark frame live />
 		<h2>{name}</h2>
 		<p className='starting-status'>
 			Starting…
 			<span className='starting-elapsed'>{elapsedText(elapsedMs)}</span>
 		</p>
-		<div className='starting-bar' aria-hidden='true' />
 		{hint && <p className='muted'>{hint}</p>}
 	</div>
 )

@@ -1,5 +1,6 @@
 import { type JSX, useEffect, useState } from 'react'
 
+import { BrandMark } from './components/BrandMark'
 import { DeviceGrid } from './components/DeviceGrid'
 import { DevicePane } from './components/DevicePane'
 import { DeviceTabs } from './components/DeviceTabs'
@@ -161,6 +162,7 @@ interface NoDevicesProps {
 
 const NoDevices = ({ adb, onOpenEmulators }: NoDevicesProps): JSX.Element => (
 	<section className='empty'>
+		<BrandMark frame live={!adb.connected} />
 		{adb.connected ? (
 			<>
 				<h1>No devices</h1>
