@@ -34,14 +34,17 @@ export const stateTone = (device: StateFields): Tone => {
 }
 
 export const stateLabel = (device: StateFields): string | null => {
-	if (device.gone) return 'disconnected'
+	if (device.gone)
+		return isEmulator(device.serial) ? 'stopped' : 'disconnected'
 	if (isStartingEmulator(device)) return 'starting'
 	return device.state === 'device' ? null : device.state
 }
 
 export const stateHint = (device: StateFields): string | null => {
 	if (device.gone) {
-		return 'Disconnected. This tab closes shortly unless the device comes back.'
+		return isEmulator(device.serial)
+			? 'The emulator stopped. This tab closes shortly unless it starts again.'
+			: 'Disconnected. This tab closes shortly unless the device comes back.'
 	}
 	if (isStartingEmulator(device)) {
 		return 'The emulator is starting. Its screen appears once Android has booted, usually within a minute; the first boot of a new emulator takes longer.'
