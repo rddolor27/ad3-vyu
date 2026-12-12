@@ -1,6 +1,6 @@
 import './RunList.css'
 
-import { type JSX, useEffect, useState } from 'react'
+import { type JSX, useEffect, useRef, useState } from 'react'
 
 import { elapsedText, type Tone } from '../lib/device-state'
 import { revealFile } from '../lib/ipc'
@@ -91,6 +91,7 @@ export const RunList = ({
 	const [chosen, setChosen] = useState<string | null>(null)
 	const [tab, setTab] = useState<OutputTab>('run')
 
+	const rowsRef = useRef<HTMLDivElement>(null)
 	const latestId = runs[runs.length - 1]?.id ?? null
 	const [seenLatest, setSeenLatest] = useState(latestId)
 	if (latestId !== seenLatest) {
@@ -98,6 +99,10 @@ export const RunList = ({
 		setChosen(null)
 		setTab('run')
 	}
+
+	useEffect(() => {
+		rowsRef.current?.scrollTo({ top: 0 })
+	}, [latestId])
 
 	const sideIds = sides.map((side) => side.terminal.id).join(' ')
 	const [seenSides, setSeenSides] = useState(sideIds)
@@ -145,7 +150,7 @@ export const RunList = ({
 
 	return (
 		<div className='run-list'>
-			<div className='run-rows'>
+			<div className='run-rows' ref={rowsRef}>
 				{note && (
 					<p
 						className={note.error ? 'run-note err' : 'run-note'}
