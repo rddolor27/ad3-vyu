@@ -55,6 +55,10 @@ impl Matcher {
     }
 
     pub fn matches(&self, entry: &LogEntry, app: &App<'_>) -> bool {
+        // Run markers show where a test run starts and ends, whatever the filter.
+        if is_marker(entry) {
+            return true;
+        }
         entry.level >= self.min_level
             && self
                 .tag
@@ -77,6 +81,10 @@ fn is_app_line(entry: &LogEntry, app: &App<'_>) -> bool {
             && SYSTEM_SERVER_TAGS.iter().any(|tag| *tag == &*entry.tag)
             && !app.package.is_empty()
             && entry.msg.contains(app.package))
+}
+
+fn is_marker(entry: &LogEntry) -> bool {
+    entry.pid == 0 && &*entry.tag == super::MARKER_TAG
 }
 
 /// `needle_lower` must be non-empty: `windows(0)` panics.

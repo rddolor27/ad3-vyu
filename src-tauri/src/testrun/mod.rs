@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
+use crate::logcat::LogcatState;
 use crate::mirror::InputLocks;
 use crate::terminal::{RunCommand, TerminalError, TerminalHub, TerminalStarted};
 use tools::TestTools;
@@ -318,6 +319,7 @@ impl TestHub {
             for serial in &serials {
                 self.locks.lock(serial);
             }
+            self.mark(&serials, "▶ Maestro run started");
         }
         let ended = self.run_program(id, command, token).await;
         let (status, error, exit_code, results) = match ended {
@@ -333,10 +335,8 @@ impl TestHub {
             for serial in &serials {
                 self.locks.unlock(serial);
             }
-            let mut busy = lock(&self.busy);
-            for serial in &serials {
-                busy.remove(serial);
-            }
+            lock(&self.busy).retain(|serial| !serials.contains(serial));
+            self.mark(&serials, &format!("■ Maestro run ended: {status:?}"));
         }
         self.update(id, |run| {
             run.status = status;
@@ -346,6 +346,14 @@ impl TestHub {
             run.ended_at_ms = Some(now_ms());
         });
         tracing::info!(id, ?status, ?exit_code, "test run ended");
+    }
+
+    fn mark(&self, serials: &[String], msg: &str) {
+        if let Some(logcat) = self.app.try_state::<LogcatState>() {
+            for serial in serials {
+                logcat.mark(serial, msg.to_owned());
+            }
+        }
     }
 
     async fn run_program(&self, id: &str, command: RunCommand, token: &CancellationToken) -> Ended {

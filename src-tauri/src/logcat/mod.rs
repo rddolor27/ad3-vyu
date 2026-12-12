@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering as MemOrdering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -36,6 +36,8 @@ const UID_REFRESH: Duration = Duration::from_secs(60);
 const UID_RETRY: Duration = Duration::from_secs(5);
 const UID_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TAIL: usize = 1024;
+const MARKER_TAG: &str = "ad3.vyu";
+const MARKER_LEVEL: u8 = 4;
 
 #[derive(Debug, Error)]
 pub enum LogcatError {
@@ -116,6 +118,27 @@ impl LogcatState {
         let matcher = Matcher::new(filter)?;
         self.device(serial)?.set_matcher(matcher);
         Ok(())
+    }
+
+    // Stamped with the PC clock, so it can sit a few seconds off the device's lines.
+    pub fn mark(&self, serial: &str, msg: String) {
+        let Some(device) = lock(&self.devices).get(serial).cloned() else {
+            tracing::debug!(serial, "no logcat yet for the run marker");
+            return;
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        device.push(vec![Record {
+            pid: 0,
+            tid: 0,
+            sec: u32::try_from(now.as_secs()).unwrap_or(u32::MAX),
+            nsec: now.subsec_nanos(),
+            uid: 0,
+            level: MARKER_LEVEL,
+            tag: MARKER_TAG.to_owned(),
+            msg,
+        }]);
     }
 
     fn clear(&self, serial: &str) -> Result<(), LogcatError> {
