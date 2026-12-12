@@ -14,6 +14,7 @@ mod scrcpy;
 mod stats;
 mod sysimg;
 mod terminal;
+mod testrun;
 mod wireless;
 mod ws;
 
@@ -145,6 +146,7 @@ pub fn run() {
             terminal::start_terminal,
             terminal::list_terminal_shells,
             terminal::stop_terminal,
+            testrun::get_test_tools,
             emulator::list_avds,
             emulator::start_emulator,
             emulator::stop_emulator,
