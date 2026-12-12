@@ -11,3 +11,8 @@ scrcpy-server v5.0.1
 
   Copyright (C) 2018 Genymobile
   Copyright (C) 2018-2026 Romain Vimont
+
+ad3-vyu.exe also contains the Rust crates, the Rust standard library and the
+Microsoft WebView2 loader that it is built from, and its interface contains
+JavaScript packages such as React and xterm.js. THIRD-PARTY-NOTICES.txt lists
+each of them with its copyright notices and license text.

@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "format": "prettier . --write",
     "format:check": "prettier . --check --end-of-line auto",
+    "notices": "node scripts/third-party-notices.mjs",
     "prepare": "husky"
   },
   "lint-staged": {
