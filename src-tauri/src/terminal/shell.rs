@@ -176,7 +176,7 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn system32() -> Option<PathBuf> {
+pub(super) fn system32() -> Option<PathBuf> {
     let root = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("windir"))?;
     Some(PathBuf::from(root).join("System32"))
 }

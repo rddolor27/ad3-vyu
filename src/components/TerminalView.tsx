@@ -7,7 +7,7 @@ import { type JSX, useEffect, useRef, useState } from 'react'
 
 import { getEndpoint } from '../lib/ipc'
 import { warn } from '../lib/log'
-import type { TerminalStarted } from '../lib/terminal'
+import type { TerminalKind, TerminalStarted } from '../lib/terminal'
 import { TERMINAL_FONT, TERMINAL_THEME } from '../lib/terminal-theme'
 import { connect } from '../lib/ws'
 import { registerControls } from '../state/terminals'
@@ -16,6 +16,11 @@ import { Icon } from './Icon'
 const RECONNECT_MS = 1000
 const DIM = '\x1b[90m'
 const RESET = '\x1b[0m'
+const RESTART_LABEL: Record<TerminalKind, string> = {
+	device: 'New shell',
+	project: 'Restart',
+	run: 'Run again',
+}
 
 interface ExitMessage {
 	t: 'exit'
@@ -227,7 +232,7 @@ export const TerminalView = ({
 					<span>{exitText(exit.code)}</span>
 					<button onClick={onRestart}>
 						<Icon name='refresh' />
-						{session.kind === 'device' ? 'New shell' : 'Restart'}
+						{RESTART_LABEL[session.kind]}
 					</button>
 					<span className='terminal-exit-hint'>or press Enter</span>
 				</div>

@@ -8,15 +8,14 @@ use super::{Input, Session};
 
 const TERM: &str = "xterm-256color";
 
-pub async fn run(session: Arc<Session>, mut input: UnboundedReceiver<Input>) {
+pub async fn run(session: Arc<Session>, serial: String, mut input: UnboundedReceiver<Input>) {
     let server = AdbServer::default();
-    let sel = DeviceSel::Serial(session.serial.clone());
+    let sel = DeviceSel::Serial(serial.clone());
     let (mut reader, mut writer) = match adb::shell_pty(&server, &sel, TERM).await {
         Ok(halves) => halves,
         Err(e) => {
-            tracing::warn!(id = %session.id, serial = %session.serial, "device shell failed: {e}");
-            session
-                .push(format!("\r\nCan't open a shell on {}: {e}\r\n", session.serial).as_bytes());
+            tracing::warn!(id = %session.id, serial, "device shell failed: {e}");
+            session.push(format!("\r\nCan't open a shell on {serial}: {e}\r\n").as_bytes());
             session.finish(None);
             return;
         }

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 
-export type TerminalKind = 'device' | 'project'
+export type TerminalKind = 'device' | 'project' | 'run'
 
 export type ProjectKind = 'reactNative' | 'expo' | 'other'
 
@@ -11,7 +11,7 @@ export interface ShellInfo {
 
 export interface TerminalStarted {
 	id: string
-	serial: string
+	serial: string | null
 	title: string
 	kind: TerminalKind
 	project: ProjectKind | null

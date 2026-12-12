@@ -37,8 +37,10 @@ export const useDeviceTerminals = (serial: string): DeviceTerminals =>
 	useSyncExternalStore(subscribe, () => terminals.get(serial) ?? EMPTY)
 
 export const addTerminal = (session: TerminalStarted): void => {
-	const current = terminals.get(session.serial) ?? EMPTY
-	update(session.serial, {
+	const { serial } = session
+	if (serial === null) return
+	const current = terminals.get(serial) ?? EMPTY
+	update(serial, {
 		sessions: [...current.sessions, session],
 		active: session.id,
 	})
@@ -48,8 +50,10 @@ export const replaceTerminal = (
 	oldId: string,
 	session: TerminalStarted,
 ): void => {
-	const current = terminals.get(session.serial) ?? EMPTY
-	update(session.serial, {
+	const { serial } = session
+	if (serial === null) return
+	const current = terminals.get(serial) ?? EMPTY
+	update(serial, {
 		sessions: current.sessions.map((s) => (s.id === oldId ? session : s)),
 		active: current.active === oldId ? session.id : current.active,
 	})

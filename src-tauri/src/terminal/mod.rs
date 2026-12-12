@@ -5,7 +5,7 @@ mod shell;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -49,19 +49,43 @@ pub enum TerminalSpec {
 pub enum TerminalKind {
     Device,
     Project,
+    Run,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalStarted {
     pub id: String,
-    pub serial: String,
+    pub serial: Option<String>,
     pub title: String,
     pub kind: TerminalKind,
     pub project: Option<ProjectKind>,
     pub command: Option<String>,
     pub cwd: Option<String>,
     pub shell: Option<String>,
+}
+
+pub struct RunCommand {
+    pub title: String,
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub serial: Option<String>,
+    pub sdk_adb: bool,
+}
+
+impl RunCommand {
+    fn display(&self) -> String {
+        let name = self
+            .program
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned());
+        std::iter::once(name.unwrap_or_default())
+            .chain(self.args.iter().cloned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
 pub enum Input {
@@ -89,19 +113,21 @@ struct Shared {
 
 pub struct Session {
     pub id: String,
-    serial: String,
+    serial: Option<String>,
     input: mpsc::UnboundedSender<Input>,
     ended: CancellationToken,
+    tree_pid: OnceLock<u32>,
     shared: Mutex<Shared>,
 }
 
 impl Session {
-    fn new(id: String, serial: String, input: mpsc::UnboundedSender<Input>) -> Self {
+    fn new(id: String, serial: Option<String>, input: mpsc::UnboundedSender<Input>) -> Self {
         Self {
             id,
             serial,
             input,
             ended: CancellationToken::new(),
+            tree_pid: OnceLock::new(),
             shared: Mutex::new(Shared {
                 scrollback: VecDeque::new(),
                 viewer: None,
@@ -186,14 +212,24 @@ impl Session {
         }
         drop(shared);
         self.ended.cancel();
-        tracing::info!(id = %self.id, serial = %self.serial, code = ?code, "terminal exited");
+        tracing::info!(id = %self.id, serial = ?self.serial, code = ?code, "terminal exited");
     }
 
     fn ended(&self) -> WaitForCancellationFuture<'_> {
         self.ended.cancelled()
     }
 
-    fn close(&self) {
+    #[expect(dead_code, reason = "test runs wait on it from the next commit")]
+    pub async fn exited(&self) -> Option<u32> {
+        self.ended().await;
+        self.shared().exit.flatten()
+    }
+
+    fn running(&self) -> bool {
+        self.shared().exit.is_none()
+    }
+
+    pub(crate) fn close(&self) {
         if self.input.send(Input::Close).is_err() {
             tracing::debug!(id = %self.id, "terminal already closed");
         }
@@ -210,9 +246,16 @@ impl TerminalHub {
         lock(&self.sessions).get(id).cloned()
     }
 
+    // Runs on the exit path, where the blocking tree kill is fine.
     pub fn stop_all(&self) {
         let sessions: Vec<Arc<Session>> = lock(&self.sessions).drain().map(|(_, s)| s).collect();
         for session in sessions {
+            // An exited program's PID may already belong to another process.
+            if let Some(pid) = session.tree_pid.get()
+                && session.running()
+            {
+                host::kill_tree(*pid);
+            }
             session.close();
         }
     }
@@ -227,13 +270,13 @@ impl TerminalHub {
         }
         let id = format!("term-{:016x}", rand::random::<u64>());
         let (tx, rx) = mpsc::unbounded_channel();
-        let session = Arc::new(Session::new(id.clone(), serial.clone(), tx));
+        let session = Arc::new(Session::new(id.clone(), Some(serial.clone()), tx));
         let started = match spec {
             TerminalSpec::Device => {
-                tauri::async_runtime::spawn(device::run(Arc::clone(&session), rx));
+                tauri::async_runtime::spawn(device::run(Arc::clone(&session), serial.clone(), rx));
                 TerminalStarted {
                     id,
-                    serial,
+                    serial: Some(serial),
                     title: "Device shell".to_owned(),
                     kind: TerminalKind::Device,
                     project: None,
@@ -265,7 +308,7 @@ impl TerminalHub {
                 .map_err(|e| TerminalError::Spawn(e.to_string()))??;
                 TerminalStarted {
                     id,
-                    serial,
+                    serial: Some(serial),
                     title: project.name,
                     kind: TerminalKind::Project,
                     project: Some(project.kind),
@@ -275,12 +318,45 @@ impl TerminalHub {
                 }
             }
         };
-        tracing::info!(id = %started.id, serial = %started.serial, kind = ?started.kind, shell = ?started.shell, "terminal started");
+        tracing::info!(id = %started.id, serial = ?started.serial, kind = ?started.kind, shell = ?started.shell, "terminal started");
         lock(&self.sessions).insert(started.id.clone(), session);
         Ok(started)
     }
 
-    fn stop(&self, id: &str) {
+    #[expect(dead_code, reason = "test runs start programs from the next commit")]
+    pub async fn start_program(
+        &self,
+        run: RunCommand,
+    ) -> Result<(TerminalStarted, Arc<Session>), TerminalError> {
+        if let Some(serial) = run.serial.as_deref()
+            && !is_valid_serial(serial)
+        {
+            return Err(TerminalError::BadSerial(serial.to_owned()));
+        }
+        let id = format!("term-{:016x}", rand::random::<u64>());
+        let (tx, rx) = mpsc::unbounded_channel();
+        let session = Arc::new(Session::new(id.clone(), run.serial.clone(), tx));
+        let started = TerminalStarted {
+            id,
+            serial: run.serial.clone(),
+            title: run.title.clone(),
+            kind: TerminalKind::Run,
+            project: None,
+            command: Some(run.display()),
+            cwd: Some(run.cwd.display().to_string()),
+            shell: None,
+        };
+        let spawned = Arc::clone(&session);
+        let close = session.input.clone();
+        tauri::async_runtime::spawn_blocking(move || host::spawn_program(spawned, rx, close, &run))
+            .await
+            .map_err(|e| TerminalError::Spawn(e.to_string()))??;
+        tracing::info!(id = %started.id, serial = ?started.serial, command = ?started.command, "run terminal started");
+        lock(&self.sessions).insert(started.id.clone(), Arc::clone(&session));
+        Ok((started, session))
+    }
+
+    pub(crate) fn stop(&self, id: &str) {
         if let Some(session) = lock(&self.sessions).remove(id) {
             session.close();
         }
@@ -292,7 +368,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Serials end up in a shell command line, so only plain characters pass.
-fn is_valid_serial(serial: &str) -> bool {
+pub(crate) fn is_valid_serial(serial: &str) -> bool {
     !serial.is_empty()
         && serial.len() <= 128
         && serial

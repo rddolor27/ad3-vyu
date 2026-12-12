@@ -7,40 +7,92 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::adb;
 
-use super::{Input, Session, TerminalError, shell};
+use super::{Input, RunCommand, Session, TerminalError, shell};
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const READ_CHUNK: usize = 16 * 1024;
+const CURSOR_QUERY: &[u8] = b"\x1b[6n";
+const CURSOR_AT_ORIGIN: &[u8] = b"\x1b[1;1R";
 
 pub fn spawn(
     session: Arc<Session>,
-    mut input: UnboundedReceiver<Input>,
+    input: UnboundedReceiver<Input>,
     close: UnboundedSender<Input>,
     cwd: &Path,
     shell_id: Option<&str>,
     command: Option<&str>,
 ) -> Result<&'static str, TerminalError> {
+    let shell = shell::resolve(shell_id)?;
+    let mut cmd = shell.command(command)?;
+    cmd.cwd(cwd);
+    link_to_device(&mut cmd, session.serial.as_deref());
+    spawn_pty(session, input, close, cmd, false)?;
+    Ok(shell.id)
+}
+
+pub fn spawn_program(
+    session: Arc<Session>,
+    input: UnboundedReceiver<Input>,
+    close: UnboundedSender<Input>,
+    run: &RunCommand,
+) -> Result<(), TerminalError> {
+    let mut cmd = CommandBuilder::new(&run.program);
+    cmd.args(&run.args);
+    cmd.cwd(&run.cwd);
+    for (key, value) in &run.env {
+        cmd.env(key, value);
+    }
+    if run.sdk_adb {
+        link_to_device(&mut cmd, run.serial.as_deref());
+    }
+    spawn_pty(session, input, close, cmd, true)
+}
+
+fn spawn_pty(
+    session: Arc<Session>,
+    mut input: UnboundedReceiver<Input>,
+    close: UnboundedSender<Input>,
+    cmd: CommandBuilder,
+    program: bool,
+) -> Result<(), TerminalError> {
     let (rows, cols) = session.size();
     let pair = native_pty_system()
         .openpty(pty_size(rows, cols))
         .map_err(spawn_error)?;
-    let shell = shell::resolve(shell_id)?;
-    let mut cmd = shell.command(command)?;
-    cmd.cwd(cwd);
-    link_to_device(&mut cmd, &session.serial);
     let mut child = pair.slave.spawn_command(cmd).map_err(spawn_error)?;
     drop(pair.slave);
+    let tree_pid = child.process_id().filter(|_| program);
+    if let Some(pid) = tree_pid
+        && session.tree_pid.set(pid).is_err()
+    {
+        tracing::debug!(id = %session.id, "process tree already recorded");
+    }
     let mut reader = pair.master.try_clone_reader().map_err(spawn_error)?;
     let mut writer = pair.master.take_writer().map_err(spawn_error)?;
     let master = pair.master;
     let mut killer = child.clone_killer();
 
     let output = Arc::clone(&session);
+    // portable-pty opens ConPTY with INHERIT_CURSOR: output waits for a cursor report, and a run may have no viewer.
+    let mut query_pending = program;
     thread("terminal-read", move || {
         let mut buf = vec![0u8; READ_CHUNK];
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => output.push(&buf[..n]),
+                Ok(n) => {
+                    let data = &buf[..n];
+                    if query_pending && let Some(rest) = without_cursor_query(data) {
+                        query_pending = false;
+                        output.write(CURSOR_AT_ORIGIN.to_vec());
+                        if !rest.is_empty() {
+                            output.push(&rest);
+                        }
+                    } else {
+                        output.push(data);
+                    }
+                }
             }
         }
     })?;
@@ -55,8 +107,8 @@ pub fn spawn(
         }
     })?;
 
-    let id = session.id.clone();
     thread("terminal-write", move || {
+        let id = session.id.clone();
         while let Some(msg) = input.blocking_recv() {
             match msg {
                 Input::Data(data) => {
@@ -73,13 +125,50 @@ pub fn spawn(
                 Input::Close => break,
             }
         }
+        // The killer's process handle keeps the PID from being reused until after this.
+        if let Some(pid) = tree_pid
+            && session.running()
+        {
+            kill_tree(pid);
+        }
         if let Err(e) = killer.kill() {
             tracing::debug!(id, "terminal kill: {e}");
         }
         drop(writer);
         drop(master);
     })?;
-    Ok(shell.id)
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn kill_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let taskkill =
+        shell::system32().map_or_else(|| "taskkill.exe".into(), |dir| dir.join("taskkill.exe"));
+    let status = Command::new(taskkill)
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+    match status {
+        Ok(status) if status.success() => tracing::debug!(pid, "process tree killed"),
+        Ok(status) => tracing::warn!(pid, code = ?status.code(), "taskkill failed"),
+        Err(e) => tracing::warn!(pid, "can't run taskkill: {e}"),
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn kill_tree(_pid: u32) {}
+
+fn without_cursor_query(data: &[u8]) -> Option<Vec<u8>> {
+    let at = data
+        .windows(CURSOR_QUERY.len())
+        .position(|w| w == CURSOR_QUERY)?;
+    Some([&data[..at], &data[at + CURSOR_QUERY.len()..]].concat())
 }
 
 fn pty_size(rows: u16, cols: u16) -> PtySize {
@@ -104,8 +193,10 @@ fn thread(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), Termin
 }
 
 /// `adb` must be the SDK's: another version restarts the shared server and drops every device.
-fn link_to_device(cmd: &mut CommandBuilder, serial: &str) {
-    cmd.env("ANDROID_SERIAL", serial);
+fn link_to_device(cmd: &mut CommandBuilder, serial: Option<&str>) {
+    if let Some(serial) = serial {
+        cmd.env("ANDROID_SERIAL", serial);
+    }
     let Some(adb_exe) = adb::find_adb() else {
         tracing::warn!("no SDK adb found; the terminal uses whatever adb is on PATH");
         return;
