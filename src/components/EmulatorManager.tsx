@@ -9,8 +9,10 @@ import { useAvdActions, useAvds } from '../state/avds'
 import { useModal } from '../state/modal'
 import { useSystemImageInstall } from '../state/system-image-install'
 import { useSystemImages } from '../state/system-images'
+import { useToast } from '../state/toast'
 import { AvdList } from './AvdList'
 import { CreateAvdForm } from './CreateAvdForm'
+import { EmulatorToast } from './EmulatorToast'
 import { Icon } from './Icon'
 import { SystemImages } from './SystemImages'
 
@@ -68,23 +70,34 @@ const EmulatorDialog = ({
 	const [view, setView] = useState<View>('list')
 	const [origin, setOrigin] = useState<ImagesOrigin>('list')
 	const [imageChanges, setImageChanges] = useState(0)
+	const toasts = useToast()
+	const { show: showToast, dismiss: dismissToast } = toasts
 	const { avds, error, refresh } = useAvds()
-	const actions = useAvdActions({ avds, refresh, onOpen })
+	const actions = useAvdActions({ avds, refresh, onOpen, toast: toasts })
 	const { load: imagesLoad, reload: reloadImages } = useSystemImages()
 	const onImagesChanged = useCallback((): void => {
 		reloadImages()
 		setImageChanges((n) => n + 1)
 	}, [reloadImages])
-	const install = useSystemImageInstall(onImagesChanged)
+	const onInstalled = useCallback(
+		(label: string | null): void => {
+			onImagesChanged()
+			showToast(
+				`Installed ${label ?? 'the system image'}. You can use it when creating an emulator.`,
+			)
+		},
+		[onImagesChanged, showToast],
+	)
+	const install = useSystemImageInstall(onInstalled)
 	const dialogRef = useRef<HTMLDivElement>(null)
 	const titleId = useId()
 	useModal(dialogRef, onClose)
 
 	const created = (avd: Avd, startAfter: boolean): void => {
 		setView('list')
-		actions.showNote(`Created ${avdTitle(avd)}.`)
 		void refresh()
 		if (startAfter) void actions.start(avd)
+		else showToast(`Created ${avdTitle(avd)}.`)
 	}
 
 	const showImages = (): void => {
@@ -93,6 +106,11 @@ const EmulatorDialog = ({
 	}
 
 	const goBack = (): void => setView(view === 'images' ? origin : 'list')
+
+	const dismissNote = (): void => {
+		dismissToast()
+		dialogRef.current?.focus()
+	}
 
 	const backLabel =
 		view === 'images' && origin === 'create'
@@ -159,79 +177,77 @@ const EmulatorDialog = ({
 						<Icon name='close' />
 					</button>
 				</header>
-				<div className='emulator-body'>
-					{keepForm && (
-						<div hidden={view !== 'create'}>
-							<CreateAvdForm
-								existingNames={(avds ?? []).map(
-									(avd) => avd.name,
-								)}
-								imagesLoad={imagesLoad}
-								onReloadImages={reloadImages}
-								onDownloadImages={showImages}
-								onCancel={() => setView('list')}
-								onCreated={created}
-							/>
-						</div>
-					)}
-					{view === 'images' && (
-						<SystemImages
-							install={install}
-							changes={imageChanges}
-							onChanged={onImagesChanged}
-						/>
-					)}
-					{view === 'list' && (
-						<>
-							{actions.note && (
-								<p
-									className={
-										actions.note.error
-											? 'emulator-note err'
-											: 'emulator-note'
-									}
-									role='status'
-								>
-									{actions.note.text}
-								</p>
-							)}
-							{error && (
-								<p className='emulator-note err'>{error}</p>
-							)}
-							{avds === null && !error && (
-								<p className='muted'>Looking for emulators…</p>
-							)}
-							{avds?.length === 0 && (
-								<div className='avd-empty'>
-									<strong>No emulators yet</strong>
-									<p className='muted'>
-										Create one with the profile and system
-										image you need.
-									</p>
-								</div>
-							)}
-							{avds && avds.length > 0 && (
-								<AvdList
-									avds={avds}
-									busy={actions.busy}
-									onStart={(avd, options) =>
-										void actions.start(avd, options)
-									}
-									onStop={(avd) => void actions.stop(avd)}
-									onDelete={(avd) => void actions.remove(avd)}
-									onOpen={(serial) => {
-										onOpen(serial)
-										onClose()
-									}}
+				<div className='emulator-stage'>
+					<div className='emulator-body'>
+						{keepForm && (
+							<div hidden={view !== 'create'}>
+								<CreateAvdForm
+									existingNames={(avds ?? []).map(
+										(avd) => avd.name,
+									)}
+									imagesLoad={imagesLoad}
+									onReloadImages={reloadImages}
+									onDownloadImages={showImages}
+									onCancel={() => setView('list')}
+									onCreated={created}
 								/>
-							)}
-							<p className='emulator-foot muted'>
-								Emulators boot without a window (host GPU) and
-								show up as a tab like a device. Closing ad3.vyu
-								stops the emulators it started.
-							</p>
-						</>
-					)}
+							</div>
+						)}
+						{view === 'images' && (
+							<SystemImages
+								install={install}
+								changes={imageChanges}
+								onChanged={onImagesChanged}
+							/>
+						)}
+						{view === 'list' && (
+							<>
+								{error && (
+									<p className='emulator-note err'>{error}</p>
+								)}
+								{avds === null && !error && (
+									<p className='muted'>
+										Looking for emulators…
+									</p>
+								)}
+								{avds?.length === 0 && (
+									<div className='avd-empty'>
+										<strong>No emulators yet</strong>
+										<p className='muted'>
+											Create one with the profile and
+											system image you need.
+										</p>
+									</div>
+								)}
+								{avds && avds.length > 0 && (
+									<AvdList
+										avds={avds}
+										busy={actions.busy}
+										onStart={(avd, options) =>
+											void actions.start(avd, options)
+										}
+										onStop={(avd) => void actions.stop(avd)}
+										onDelete={(avd) =>
+											void actions.remove(avd)
+										}
+										onOpen={(serial) => {
+											onOpen(serial)
+											onClose()
+										}}
+									/>
+								)}
+								<p className='emulator-foot muted'>
+									Emulators boot without a window (host GPU)
+									and show up as a tab like a device. Closing
+									ad3.vyu stops the emulators it started.
+								</p>
+							</>
+						)}
+					</div>
+					<EmulatorToast
+						toast={toasts.toast}
+						onDismiss={dismissNote}
+					/>
 				</div>
 			</div>
 		</div>

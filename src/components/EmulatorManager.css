@@ -37,9 +37,18 @@
 	font-weight: 600;
 }
 
+.emulator-stage {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .emulator-body {
 	display: grid;
-	flex: 1;
+	flex: 1 1 auto;
+	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: 10px;
 	min-height: 0;
@@ -79,6 +88,20 @@
 	color: var(--bad);
 }
 
+.emulator-dialog button.quiet {
+	border-color: transparent;
+	background: none;
+}
+
+.emulator-dialog button.quiet:hover:not(:disabled) {
+	border-color: transparent;
+	background: rgb(255 255 255 / 7%);
+}
+
+.emulator-dialog button.quiet:active:not(:disabled) {
+	background: rgb(255 255 255 / 12%);
+}
+
 .emulator-note {
 	margin: 0;
 	padding: 6px 10px;
@@ -91,6 +114,74 @@
 .emulator-note.err {
 	border-color: var(--bad);
 	color: var(--bad);
+}
+
+.emulator-toasts {
+	position: absolute;
+	z-index: 6;
+	right: 16px;
+	bottom: 12px;
+	left: 16px;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.emulator-toast {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	max-width: 100%;
+	padding: 6px 6px 6px 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--panel-raised);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+	pointer-events: auto;
+	animation: emulator-toast-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.emulator-toast.err {
+	border-color: var(--bad);
+}
+
+.emulator-toast[data-state='closing'] {
+	pointer-events: none;
+	animation: emulator-toast-out 140ms ease-in both;
+}
+
+.emulator-toast .dot {
+	margin-top: 8px;
+}
+
+.emulator-toast p {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	padding-block: 3px;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+@keyframes emulator-toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+@keyframes emulator-toast-out {
+	to {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.emulator-toast,
+	.emulator-toast[data-state='closing'] {
+		animation: none;
+	}
 }
 
 .emulator-foot {

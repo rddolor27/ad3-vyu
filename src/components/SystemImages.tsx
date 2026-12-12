@@ -8,7 +8,6 @@ import {
 	groupByAndroid,
 	groupTitle,
 	type ImageFilter,
-	imageShortLabel,
 	KIND_OPTIONS,
 } from '../lib/system-images'
 import { useRemoteCatalog, useUninstallImage } from '../state/remote-images'
@@ -45,7 +44,7 @@ export const SystemImages = ({
 				license={pending.license}
 				onCancel={() => setPending(null)}
 				onAccept={() => {
-					install.start(pending.image.id, true)
+					install.start(pending.image, true)
 					setPending(null)
 				}}
 			/>
@@ -54,21 +53,16 @@ export const SystemImages = ({
 
 	const images = catalog?.images ?? []
 	const groups = groupByAndroid(filterImages(images, filter))
-	const { active, outcome } = install
-	const installed =
-		outcome?.kind === 'done'
-			? images.find((image) => image.id === outcome.id)
-			: undefined
+	const { active } = install
 
 	const requestInstall = (image: RemoteImage): void => {
 		const license = catalog?.licenses.find((l) => l.id === image.licenseId)
 		if (license && !license.accepted) setPending({ image, license })
-		else install.start(image.id, false)
+		else install.start(image, false)
 	}
 
 	const failureFor = (id: string): string | null => {
-		if (outcome?.kind === 'failed' && outcome.id === id)
-			return outcome.error
+		if (install.failure?.id === id) return install.failure.error
 		return removal.failure?.id === id ? removal.failure.text : null
 	}
 
@@ -126,13 +120,6 @@ export const SystemImages = ({
 					{loading ? 'Loading…' : 'Refresh'}
 				</button>
 			</div>
-			{outcome?.kind === 'done' && (
-				<p className='emulator-note' role='status'>
-					Installed{' '}
-					{installed ? imageShortLabel(installed) : outcome.id}. You
-					can use it when creating an emulator.
-				</p>
-			)}
 			{error && <p className='emulator-note err'>{error}</p>}
 			{catalog !== null && catalog.errors.length > 0 && (
 				<div className='image-warnings' role='status'>

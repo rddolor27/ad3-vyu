@@ -10,9 +10,9 @@ import {
 	stopEmulator,
 } from '../lib/ipc'
 import { info, warn } from '../lib/log'
+import type { ToastControls } from './toast'
 
 const REFRESH_MS = 3000
-const NOTE_MS = 12000
 const STOP_GRACE_MS = 30000
 
 export interface AvdsState {
@@ -68,21 +68,15 @@ export const useAvds = (): AvdsState => {
 	return { avds, error, refresh }
 }
 
-export interface AvdNote {
-	text: string
-	error: boolean
-}
-
 interface AvdActionsInput {
 	avds: Avd[] | null
 	refresh: () => Promise<void>
 	onOpen: (serial: string) => void
+	toast: ToastControls
 }
 
 export interface AvdActions {
 	busy: ReadonlyMap<string, AvdBusy>
-	note: AvdNote | null
-	showNote: (text: string) => void
 	start: (avd: Avd, options?: StartOptions) => Promise<boolean>
 	stop: (avd: Avd) => Promise<boolean>
 	remove: (avd: Avd) => Promise<boolean>
@@ -103,11 +97,11 @@ export const useAvdActions = ({
 	avds,
 	refresh,
 	onOpen,
+	toast,
 }: AvdActionsInput): AvdActions => {
 	const [busy, setBusy] = useState<ReadonlyMap<string, AvdBusy>>(
 		() => new Map(),
 	)
-	const [note, setNote] = useState<AvdNote | null>(null)
 
 	// The emulator shuts down seconds after the stop command returns.
 	if (avds) {
@@ -128,26 +122,20 @@ export const useAvdActions = ({
 		}
 	}
 
-	useEffect(() => {
-		if (!note || note.error) return
-		const timer = window.setTimeout(() => setNote(null), NOTE_MS)
-		return (): void => window.clearTimeout(timer)
-	}, [note])
-
 	const run = async (
 		avd: Avd,
 		kind: AvdBusy,
 		task: () => Promise<string>,
 	): Promise<boolean> => {
 		setBusy((prev) => withEntry(prev, avd.name, kind))
-		setNote(null)
+		toast.dismiss()
 		let ok = true
 		try {
-			setNote({ text: await task(), error: false })
+			toast.show(await task())
 		} catch (e) {
 			ok = false
 			void warn(`emulator ${avd.name}: ${kind} failed: ${String(e)}`)
-			setNote({ text: String(e), error: true })
+			toast.show(String(e), true)
 		}
 		await refresh()
 		if (kind === 'stopping' && ok) {
@@ -189,12 +177,5 @@ export const useAvdActions = ({
 			return `Deleted ${avdTitle(avd)}.`
 		})
 
-	return {
-		busy,
-		note,
-		showNote: (text) => setNote({ text, error: false }),
-		start,
-		stop,
-		remove,
-	}
+	return { busy, start, stop, remove }
 }

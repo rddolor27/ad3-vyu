@@ -7,21 +7,22 @@ import {
 	type InstallProgress,
 	installSystemImage,
 	onSystemImageProgress,
+	type RemoteImage,
 } from '../lib/ipc'
 import { info, warn } from '../lib/log'
-import { isInstallFinished } from '../lib/system-images'
+import { imageShortLabel, isInstallFinished } from '../lib/system-images'
 
-const NOTE_MS = 12000
 const FAILED_TEXT = 'The install failed.'
 
-export type InstallOutcome =
-	| { id: string; kind: 'done' }
-	| { id: string; kind: 'failed'; error: string }
+export interface InstallFailure {
+	id: string
+	error: string
+}
 
 export interface SystemImageInstall {
 	active: InstallProgress | null
-	outcome: InstallOutcome | null
-	start: (id: string, acceptLicense: boolean) => void
+	failure: InstallFailure | null
+	start: (image: RemoteImage, acceptLicense: boolean) => void
 	cancel: () => void
 }
 
@@ -30,11 +31,12 @@ const CANCELLED = 'installation cancelled'
 
 // The event and the command result both end an install; the first one wins.
 export const useSystemImageInstall = (
-	onInstalled: () => void,
+	onInstalled: (label: string | null) => void,
 ): SystemImageInstall => {
 	const [active, setActive] = useState<InstallProgress | null>(null)
-	const [outcome, setOutcome] = useState<InstallOutcome | null>(null)
+	const [failure, setFailure] = useState<InstallFailure | null>(null)
 	const activeRef = useRef<InstallProgress | null>(null)
+	const labelRef = useRef<{ id: string; label: string } | null>(null)
 	const cancelRequested = useRef(false)
 
 	const track = useCallback((next: InstallProgress | null): void => {
@@ -43,13 +45,22 @@ export const useSystemImageInstall = (
 	}, [])
 
 	const settle = useCallback(
-		(id: string, next: InstallOutcome | null): void => {
-			if (activeRef.current?.id !== id) return
+		(id: string, next: InstallFailure | null): boolean => {
+			if (activeRef.current?.id !== id) return false
 			track(null)
-			setOutcome(next)
-			if (next?.kind === 'done') onInstalled()
+			setFailure(next)
+			return true
 		},
-		[track, onInstalled],
+		[track],
+	)
+
+	const finish = useCallback(
+		(id: string): void => {
+			const label =
+				labelRef.current?.id === id ? labelRef.current.label : null
+			if (settle(id, null)) onInstalled(label)
+		},
+		[settle, onInstalled],
 	)
 
 	const apply = useCallback(
@@ -58,18 +69,14 @@ export const useSystemImageInstall = (
 			if (!isInstallFinished(progress)) {
 				track(progress)
 			} else if (phase === 'done') {
-				settle(id, { id, kind: 'done' })
+				finish(id)
 			} else if (phase === 'failed') {
-				settle(id, {
-					id,
-					kind: 'failed',
-					error: progress.error ?? FAILED_TEXT,
-				})
+				settle(id, { id, error: progress.error ?? FAILED_TEXT })
 			} else {
 				settle(id, null)
 			}
 		},
-		[track, settle],
+		[track, settle, finish],
 	)
 
 	// Subscribe first, then ask: a snapshot never overwrites a newer event.
@@ -110,21 +117,17 @@ export const useSystemImageInstall = (
 		}
 	}, [apply, track])
 
-	useEffect(() => {
-		if (outcome?.kind !== 'done') return
-		const timer = window.setTimeout(() => setOutcome(null), NOTE_MS)
-		return (): void => window.clearTimeout(timer)
-	}, [outcome])
-
-	const start = (id: string, acceptLicense: boolean): void => {
+	const start = (image: RemoteImage, acceptLicense: boolean): void => {
+		const { id } = image
 		if (activeRef.current !== null) return
 		cancelRequested.current = false
-		setOutcome(null)
+		labelRef.current = { id, label: imageShortLabel(image) }
+		setFailure(null)
 		track({ id, phase: 'downloading', received: 0, total: 0, error: null })
 		installSystemImage(id, acceptLicense)
 			.then(() => {
 				void info(`installed system image ${id}`)
-				settle(id, { id, kind: 'done' })
+				finish(id)
 			})
 			.catch((e: unknown) => {
 				if (cancelRequested.current || String(e) === CANCELLED) {
@@ -133,7 +136,7 @@ export const useSystemImageInstall = (
 					return
 				}
 				void warn(`installing system image ${id} failed: ${String(e)}`)
-				settle(id, { id, kind: 'failed', error: String(e) })
+				settle(id, { id, error: String(e) })
 			})
 	}
 
@@ -147,5 +150,5 @@ export const useSystemImageInstall = (
 		})
 	}
 
-	return { active, outcome, start, cancel }
+	return { active, failure, start, cancel }
 }
