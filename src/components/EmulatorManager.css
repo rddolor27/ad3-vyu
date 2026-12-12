@@ -148,6 +148,14 @@
 	background: rgb(255 255 255 / 12%);
 }
 
+.emulator-dialog button.quiet.delete {
+	color: var(--muted);
+}
+
+.emulator-dialog button.quiet.delete:hover:not(:disabled) {
+	color: var(--bad);
+}
+
 .emulator-dialog button.disclosure {
 	padding: 3px 8px 3px 4px;
 	font-weight: 600;

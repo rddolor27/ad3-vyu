@@ -267,24 +267,33 @@ const AvdRow = ({
 						</button>
 					</>
 				)}
-				<button
-					type='button'
-					className={pending === 'delete' ? 'danger' : undefined}
-					disabled={!stopped || working}
-					onClick={remove}
-					title={
-						stopped
-							? 'Delete this emulator and its data'
-							: 'Stop the emulator before deleting it'
-					}
-				>
-					<Icon name='trash' />
-					{busy === 'deleting'
-						? 'Deleting…'
-						: pending === 'delete'
-							? 'Confirm delete'
-							: 'Delete'}
-				</button>
+				{pending === 'delete' || busy === 'deleting' ? (
+					<button
+						type='button'
+						className='danger'
+						disabled={!stopped || working}
+						onClick={remove}
+						title='Delete this emulator and its data'
+					>
+						<Icon name='trash' />
+						{busy === 'deleting' ? 'Deleting…' : 'Confirm delete'}
+					</button>
+				) : (
+					<button
+						type='button'
+						className='icon-button quiet delete'
+						disabled={!stopped || working}
+						onClick={remove}
+						aria-label={`Delete ${title}`}
+						title={
+							stopped
+								? 'Delete emulator'
+								: 'Stop the emulator before deleting it'
+						}
+					>
+						<Icon name='trash' />
+					</button>
+				)}
 			</div>
 			{pending && (
 				<p className='avd-confirm' role='status'>
