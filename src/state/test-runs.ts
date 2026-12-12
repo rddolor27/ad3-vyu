@@ -1,14 +1,25 @@
 import { useSyncExternalStore } from 'react'
 
 import { warn } from '../lib/log'
-import { listTestRuns, onTestRunsChanged, type TestRun } from '../lib/testrun'
+import {
+	listTestRuns,
+	onTestRunsChanged,
+	type RunSpec,
+	startTestRun,
+	type TestRun,
+} from '../lib/testrun'
 
 let runs: readonly TestRun[] = []
 let started = false
 const listeners = new Set<() => void>()
+// Held in memory only: a spec can carry test data such as passwords.
+const specs = new Map<string, RunSpec>()
 
 const set = (next: readonly TestRun[]): void => {
 	runs = next
+	for (const id of specs.keys()) {
+		if (!next.some((run) => run.id === id)) specs.delete(id)
+	}
 	for (const listener of listeners) listener()
 }
 
@@ -38,6 +49,15 @@ const subscribe = (listener: () => void): (() => void) => {
 
 export const isActive = (run: TestRun): boolean =>
 	run.status === 'queued' || run.status === 'running'
+
+export const startRuns = async (spec: RunSpec): Promise<TestRun[]> => {
+	const queued = await startTestRun(spec)
+	for (const run of queued) specs.set(run.id, spec)
+	return queued
+}
+
+export const specOf = (run: TestRun): RunSpec | null =>
+	specs.get(run.id) ?? null
 
 export const useTestRuns = (): readonly TestRun[] =>
 	useSyncExternalStore(subscribe, () => runs)

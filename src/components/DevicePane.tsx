@@ -9,9 +9,11 @@ import {
 } from '../lib/device-state'
 import { type DeviceView, isEmulator, stopEmulator } from '../lib/ipc'
 import { warn } from '../lib/log'
+import { setInputOverride } from '../lib/testrun'
 import { useDeviceRecording } from '../state/device-recording'
 import { useElapsedMs } from '../state/elapsed'
 import { useNote } from '../state/note'
+import { useMaestroDriving } from '../state/test-runs'
 import { AppMenu } from './AppMenu'
 import { BrandMark } from './BrandMark'
 import { RecordingTimer } from './CaptureButtons'
@@ -24,14 +26,23 @@ import { ScreenView } from './ScreenView'
 const TerminalPanel = lazy(() =>
 	import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })),
 )
+const TestsPanel = lazy(() =>
+	import('./TestsPanel').then((m) => ({ default: m.TestsPanel })),
+)
 
 type View = 'screen' | 'files' | 'info'
-type BottomPanel = 'logcat' | 'terminal'
+type BottomPanel = 'logcat' | 'terminal' | 'tests'
 
-const BOTTOM_PANELS: readonly BottomPanel[] = ['logcat', 'terminal']
+const BOTTOM_PANELS: readonly BottomPanel[] = ['logcat', 'terminal', 'tests']
 const PANEL_LABELS: Record<BottomPanel, string> = {
 	logcat: 'Logcat',
 	terminal: 'Terminal',
+	tests: 'Tests',
+}
+const CLOSE_TITLES: Record<BottomPanel, string> = {
+	logcat: 'Close Logcat',
+	terminal: 'Close Terminal (open terminals keep running)',
+	tests: 'Close Tests (runs keep going)',
 }
 
 const LOG_HEIGHT_KEY = 'ad3.logHeight'
@@ -280,6 +291,16 @@ const ScreenLayout = ({
 	const selected = openPanels.includes(bottom)
 		? bottom
 		: (openPanels[0] ?? null)
+	// Mounted on first use, then kept: switching tabs leaves its state alone.
+	const [testsUsed, setTestsUsed] = useState(selected === 'tests')
+	if (selected === 'tests' && !testsUsed) setTestsUsed(true)
+	const driving = useMaestroDriving(serial)
+	const [clicksAllowed, setClicksAllowed] = useState(false)
+	const [wasDriving, setWasDriving] = useState(driving)
+	if (driving !== wasDriving) {
+		setWasDriving(driving)
+		if (!driving) setClicksAllowed(false)
+	}
 	const closedPanels = BOTTOM_PANELS.filter(
 		(panel) => !openPanels.includes(panel),
 	)
@@ -331,6 +352,17 @@ const ScreenLayout = ({
 		setBottom(panel)
 	}
 
+	const toggleClicks = (): void => {
+		const allow = !clicksAllowed
+		setInputOverride(serial, allow)
+			.then((applied) => {
+				if (applied) setClicksAllowed(allow)
+			})
+			.catch((e: unknown) => {
+				void warn(`input override on ${serial} failed: ${String(e)}`)
+			})
+	}
+
 	return (
 		<div
 			className='device-layout'
@@ -343,6 +375,19 @@ const ScreenLayout = ({
 			}}
 		>
 			<div className='screens'>
+				{driving && (
+					<div className='driving-banner' role='status'>
+						<span className='dot wait' />
+						{clicksAllowed
+							? 'Your clicks reach the device while Maestro runs'
+							: 'Maestro is driving this device'}
+						<button onClick={toggleClicks}>
+							{clicksAllowed
+								? 'Block my clicks'
+								: 'Allow my clicks'}
+						</button>
+					</div>
+				)}
 				<ScreenView
 					serial={serial}
 					displayId={0}
@@ -451,11 +496,7 @@ const ScreenLayout = ({
 							</button>
 							<button
 								className='bottom-tab-close'
-								title={
-									panel === 'terminal'
-										? 'Close Terminal (open terminals keep running)'
-										: `Close ${PANEL_LABELS[panel]}`
-								}
+								title={CLOSE_TITLES[panel]}
 								aria-label={`Close ${PANEL_LABELS[panel]}`}
 								onClick={() => onClosePanel(panel)}
 							>
@@ -497,6 +538,18 @@ const ScreenLayout = ({
 							}
 						>
 							<TerminalPanel
+								serial={serial}
+								deviceName={deviceName}
+							/>
+						</Suspense>
+					</div>
+				)}
+				{openPanels.includes('tests') && testsUsed && (
+					<div className='bottom-body' hidden={selected !== 'tests'}>
+						<Suspense
+							fallback={<p className='muted'>Loading tests…</p>}
+						>
+							<TestsPanel
 								serial={serial}
 								deviceName={deviceName}
 							/>
