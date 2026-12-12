@@ -1,8 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 16 488 117">
-	<g transform="translate(0 18) scale(0.3) translate(-96 -96)">
-		<path fill="#ff1744" fill-rule="evenodd" d="M132 96H380A36 36 0 0 1 416 132V194A36 36 0 0 1 380 230H132A36 36 0 0 1 96 194V132A36 36 0 0 1 132 96ZM136 124H230A12 12 0 0 1 242 136V190A12 12 0 0 1 230 202H136A12 12 0 0 1 124 190V136A12 12 0 0 1 136 124ZM282 124H376A12 12 0 0 1 388 136V190A12 12 0 0 1 376 202H282A12 12 0 0 1 270 190V136A12 12 0 0 1 282 124Z" />
-		<path fill="#00e676" fill-rule="evenodd" d="M132 258H206A36 36 0 0 1 242 294V380A36 36 0 0 1 206 416H132A36 36 0 0 1 96 380V294A36 36 0 0 1 132 258ZM136 286H202A12 12 0 0 1 214 298V311A12 12 0 0 1 202 323H136A12 12 0 0 1 124 311V298A12 12 0 0 1 136 286ZM136 351H202A12 12 0 0 1 214 363V376A12 12 0 0 1 202 388H136A12 12 0 0 1 124 376V363A12 12 0 0 1 136 351Z" />
-		<path fill="#2979ff" fill-rule="evenodd" d="M306 258H380A36 36 0 0 1 416 294V380A36 36 0 0 1 380 416H306A36 36 0 0 1 270 380V294A36 36 0 0 1 306 258ZM310 286H376A12 12 0 0 1 388 298V376A12 12 0 0 1 376 388H310A12 12 0 0 1 298 376V298A12 12 0 0 1 310 286Z" />
+	<g transform="translate(0 18) scale(0.1875)">
+		<rect width="512" height="512" rx="112" fill="#111317" />
+		<rect x="104" y="104" width="304" height="304" rx="56" fill="none" stroke="#f2f4f7" stroke-width="26" />
+		<rect x="230" y="132" width="52" height="12" rx="6" fill="#f2f4f7" />
+		<rect x="163" y="163" width="42" height="42" rx="9" fill="#f85149" />
+		<rect x="307" y="163" width="42" height="42" rx="9" fill="#f85149" />
+		<rect x="187" y="211" width="42" height="42" rx="9" fill="#d29922" />
+		<rect x="283" y="211" width="42" height="42" rx="9" fill="#d29922" />
+		<rect x="211" y="259" width="42" height="42" rx="9" fill="#3fb950" />
+		<rect x="259" y="259" width="42" height="42" rx="9" fill="#3fb950" />
+		<rect x="235" y="307" width="42" height="42" rx="9" fill="#4c8dff" />
 	</g>
 	<g transform="translate(126 0)">
 		<g fill="none" stroke="#f2f4f7" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
@@ -13,6 +20,6 @@
 			<path d="M255 52L274 100M293 52L264.5 124" />
 			<path d="M312 52V76A20 24 0 0 0 352 76M352 52V100" />
 		</g>
-		<rect x="172" y="89.25" width="17.5" height="17.5" rx="4.5" fill="#2979ff" />
+		<rect x="172" y="89.25" width="17.5" height="17.5" rx="4.5" fill="#4c8dff" />
 	</g>
 </svg>
