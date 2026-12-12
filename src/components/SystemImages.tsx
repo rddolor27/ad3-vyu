@@ -61,6 +61,11 @@ export const SystemImages = ({
 		else install.start(image, false)
 	}
 
+	const dismissFailure = (image: RemoteImage): void => {
+		install.dismiss(image.id)
+		removal.dismiss(image.id)
+	}
+
 	const failureFor = (id: string): string | null => {
 		if (install.failure?.id === id) return install.failure.error
 		return removal.failure?.id === id ? removal.failure.text : null
@@ -163,6 +168,7 @@ export const SystemImages = ({
 								onInstall={requestInstall}
 								onCancel={install.cancel}
 								onUninstall={removal.uninstall}
+								onDismissFailure={dismissFailure}
 							/>
 						))}
 					</ul>

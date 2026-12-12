@@ -24,6 +24,7 @@ interface SystemImageRowProps {
 	onInstall: (image: RemoteImage) => void
 	onCancel: () => void
 	onUninstall: (image: RemoteImage) => void
+	onDismissFailure: (image: RemoteImage) => void
 }
 
 export const SystemImageRow = ({
@@ -35,6 +36,7 @@ export const SystemImageRow = ({
 	onInstall,
 	onCancel,
 	onUninstall,
+	onDismissFailure,
 }: SystemImageRowProps): JSX.Element => {
 	const [confirming, setConfirming] = useState(false)
 	const title = imageLabel(image)
@@ -50,7 +52,17 @@ export const SystemImageRow = ({
 		return (): void => window.clearTimeout(timer)
 	}, [confirming])
 
+	const clearFailure = (): void => {
+		if (failure !== null) onDismissFailure(image)
+	}
+
+	const install = (): void => {
+		clearFailure()
+		onInstall(image)
+	}
+
 	const remove = (): void => {
+		clearFailure()
 		if (confirming) {
 			setConfirming(false)
 			onUninstall(image)
@@ -90,7 +102,7 @@ export const SystemImageRow = ({
 									? ONE_AT_A_TIME
 									: `${installLabel} ${title}`
 							}
-							onClick={() => onInstall(image)}
+							onClick={install}
 						>
 							<Icon name='download' />
 							{installLabel}
@@ -127,9 +139,18 @@ export const SystemImageRow = ({
 				</p>
 			)}
 			{failure !== null && (
-				<p className='avd-error image-failure' role='alert'>
-					{failure}
-				</p>
+				<div className='avd-error image-failure' role='alert'>
+					<p>{failure}</p>
+					<button
+						type='button'
+						className='icon-button quiet'
+						aria-label='Dismiss error'
+						title='Dismiss'
+						onClick={() => onDismissFailure(image)}
+					>
+						<Icon name='close' />
+					</button>
+				</div>
 			)}
 		</li>
 	)

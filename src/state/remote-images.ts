@@ -65,6 +65,7 @@ export interface UninstallState {
 	busyId: string | null
 	failure: UninstallFailure | null
 	uninstall: (image: RemoteImage) => void
+	dismiss: (id: string) => void
 }
 
 export const useUninstallImage = (
@@ -90,5 +91,9 @@ export const useUninstallImage = (
 			.finally(() => setBusyId(null))
 	}
 
-	return { busyId, failure, uninstall }
+	const dismiss = useCallback((id: string): void => {
+		setFailure((current) => (current?.id === id ? null : current))
+	}, [])
+
+	return { busyId, failure, uninstall, dismiss }
 }

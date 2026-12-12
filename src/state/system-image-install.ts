@@ -24,6 +24,7 @@ export interface SystemImageInstall {
 	failure: InstallFailure | null
 	start: (image: RemoteImage, acceptLicense: boolean) => void
 	cancel: () => void
+	dismiss: (id: string) => void
 }
 
 // Rust's SysImgError::Cancelled message.
@@ -150,5 +151,9 @@ export const useSystemImageInstall = (
 		})
 	}
 
-	return { active, failure, start, cancel }
+	const dismiss = useCallback((id: string): void => {
+		setFailure((current) => (current?.id === id ? null : current))
+	}, [])
+
+	return { active, failure, start, cancel, dismiss }
 }
