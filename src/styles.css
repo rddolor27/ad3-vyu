@@ -223,6 +223,15 @@ input {
 	text-align: center;
 }
 
+.empty-actions {
+	margin-top: 10px;
+}
+
+.empty-actions button {
+	padding: 5px 14px;
+	border-radius: 5px;
+}
+
 .starting-screen {
 	display: grid;
 	flex: 1;
@@ -1222,6 +1231,28 @@ button:has(> .icon) {
 
 button.icon-button {
 	padding-inline: 7px;
+}
+
+button.primary.filled {
+	border: 1px solid var(--accent);
+	background: var(--accent);
+	color: var(--bg);
+	font-weight: 600;
+}
+
+button.primary.filled:hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--accent) 85%, white);
+	background: color-mix(in srgb, var(--accent) 85%, white);
+}
+
+button.primary.filled:active:not(:disabled) {
+	border-color: color-mix(in srgb, var(--accent) 90%, black);
+	background: color-mix(in srgb, var(--accent) 90%, black);
+}
+
+button.primary.filled:disabled {
+	opacity: 0.45;
+	cursor: default;
 }
 
 .tool-group {

@@ -4,6 +4,7 @@ import { DeviceGrid } from './components/DeviceGrid'
 import { DevicePane } from './components/DevicePane'
 import { DeviceTabs } from './components/DeviceTabs'
 import { EmulatorManager } from './components/EmulatorManager'
+import { Icon } from './components/Icon'
 import { StatusBar } from './components/StatusBar'
 import { type AdbStatus, setDeviceName, setVisibleDevice } from './lib/ipc'
 import { error } from './lib/log'
@@ -18,6 +19,7 @@ export const App = (): JSX.Element => {
 	const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set())
 	const [grid, setGrid] = useState(false)
 	const [gridTools, setGridTools] = useState<HTMLElement | null>(null)
+	const [emulatorsOpen, setEmulatorsOpen] = useState(false)
 	const current =
 		devices.find((d) => d.serial === selected) ?? devices[0] ?? null
 	const currentSerial = current?.serial ?? null
@@ -110,10 +112,19 @@ export const App = (): JSX.Element => {
 					gridSelected={showGrid}
 				/>
 				<span className='topbar-tools' ref={setGridTools} />
-				<EmulatorManager onOpen={select} />
+				<EmulatorManager
+					open={emulatorsOpen}
+					onOpenChange={setEmulatorsOpen}
+					onOpen={select}
+				/>
 			</header>
 			<main className='content'>
-				{!current && <NoDevices adb={adb} />}
+				{!current && (
+					<NoDevices
+						adb={adb}
+						onOpenEmulators={() => setEmulatorsOpen(true)}
+					/>
+				)}
 				{showGrid && (
 					<DeviceGrid
 						devices={onlineDevices}
@@ -145,9 +156,10 @@ export const App = (): JSX.Element => {
 
 interface NoDevicesProps {
 	adb: AdbStatus
+	onOpenEmulators: () => void
 }
 
-const NoDevices = ({ adb }: NoDevicesProps): JSX.Element => (
+const NoDevices = ({ adb, onOpenEmulators }: NoDevicesProps): JSX.Element => (
 	<section className='empty'>
 		{adb.connected ? (
 			<>
@@ -156,6 +168,17 @@ const NoDevices = ({ adb }: NoDevicesProps): JSX.Element => (
 					Connect a device over USB with USB debugging turned on, or
 					start one under Emulators.
 				</p>
+				<div className='empty-actions'>
+					<button
+						type='button'
+						className='primary filled'
+						aria-haspopup='dialog'
+						onClick={onOpenEmulators}
+					>
+						<Icon name='phone' />
+						Open Emulators
+					</button>
+				</div>
 			</>
 		) : (
 			<>

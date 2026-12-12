@@ -15,19 +15,22 @@ import { Icon } from './Icon'
 import { SystemImages } from './SystemImages'
 
 interface EmulatorManagerProps {
+	open: boolean
+	onOpenChange: (open: boolean) => void
 	onOpen: (serial: string) => void
 }
 
 export const EmulatorManager = ({
+	open,
+	onOpenChange,
 	onOpen,
 }: EmulatorManagerProps): JSX.Element => {
-	const [open, setOpen] = useState(false)
-	const close = useCallback((): void => setOpen(false), [])
+	const close = useCallback((): void => onOpenChange(false), [onOpenChange])
 
 	return (
 		<div className='emulator-menu'>
 			<button
-				onClick={() => setOpen(true)}
+				onClick={() => onOpenChange(true)}
 				aria-haspopup='dialog'
 				aria-expanded={open}
 				title='Create and manage Android emulators'
