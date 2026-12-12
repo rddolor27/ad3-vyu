@@ -5,7 +5,7 @@ mod shell;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -119,7 +119,7 @@ pub struct Session {
     serial: Option<String>,
     input: mpsc::UnboundedSender<Input>,
     ended: CancellationToken,
-    tree_pid: OnceLock<u32>,
+    tree_pid: Mutex<Option<u32>>,
     pty: Mutex<Option<Box<dyn MasterPty + Send>>>,
     shared: Mutex<Shared>,
 }
@@ -131,7 +131,7 @@ impl Session {
             serial,
             input,
             ended: CancellationToken::new(),
-            tree_pid: OnceLock::new(),
+            tree_pid: Mutex::new(None),
             pty: Mutex::new(None),
             shared: Mutex::new(Shared {
                 scrollback: VecDeque::new(),
@@ -233,6 +233,10 @@ impl Session {
         self.shared().exit.is_none()
     }
 
+    fn take_tree_pid(&self) -> Option<u32> {
+        lock(&self.tree_pid).take()
+    }
+
     // ClosePseudoConsole blocks until conhost exits, and conhost ends the processes still attached.
     fn close_pty(&self) {
         let pty = lock(&self.pty).take();
@@ -265,10 +269,10 @@ impl TerminalHub {
         tracing::info!(count = sessions.len(), "closing terminals at exit");
         for session in &sessions {
             // An exited program's PID may already belong to another process.
-            if let Some(pid) = session.tree_pid.get()
+            if let Some(pid) = session.take_tree_pid()
                 && session.running()
             {
-                host::kill_tree(*pid);
+                host::kill_tree(pid);
             }
         }
         let (done, closed) = std::sync::mpsc::channel();

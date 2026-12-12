@@ -62,12 +62,7 @@ fn spawn_pty(
         .map_err(spawn_error)?;
     let mut child = pair.slave.spawn_command(cmd).map_err(spawn_error)?;
     drop(pair.slave);
-    let tree_pid = child.process_id().filter(|_| program);
-    if let Some(pid) = tree_pid
-        && session.tree_pid.set(pid).is_err()
-    {
-        tracing::debug!(id = %session.id, "process tree already recorded");
-    }
+    *lock(&session.tree_pid) = child.process_id().filter(|_| program);
     let mut reader = pair.master.try_clone_reader().map_err(spawn_error)?;
     let mut writer = pair.master.take_writer().map_err(spawn_error)?;
     *lock(&session.pty) = Some(pair.master);
@@ -128,7 +123,7 @@ fn spawn_pty(
             }
         }
         // The killer's process handle keeps the PID from being reused until after this.
-        if let Some(pid) = tree_pid
+        if let Some(pid) = session.take_tree_pid()
             && session.running()
         {
             kill_tree(pid);
