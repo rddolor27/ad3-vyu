@@ -1,6 +1,6 @@
 import { type JSX, useState } from 'react'
 
-import { imageLabel } from '../lib/avd'
+import { hasMixedAbis, imageLabel } from '../lib/avd'
 import type { License, RemoteImage } from '../lib/ipc'
 import {
 	DEFAULT_FILTER,
@@ -38,11 +38,13 @@ export const SystemImages = ({
 	const removal = useUninstallImage(onChanged)
 	const [filter, setFilter] = useState<ImageFilter>(DEFAULT_FILTER)
 	const [pending, setPending] = useState<PendingLicense | null>(null)
+	const images = catalog?.images ?? []
+	const showAbi = hasMixedAbis(images)
 
 	if (pending) {
 		return (
 			<LicenseDialog
-				title={imageLabel(pending.image)}
+				title={imageLabel(pending.image, showAbi)}
 				license={pending.license}
 				footer={footer}
 				onCancel={() => setPending(null)}
@@ -54,7 +56,6 @@ export const SystemImages = ({
 		)
 	}
 
-	const images = catalog?.images ?? []
 	const groups = groupByAndroid(filterImages(images, filter))
 	const { active } = install
 
@@ -168,6 +169,7 @@ export const SystemImages = ({
 								installRunning={active !== null}
 								uninstallBusyId={removal.busyId}
 								failure={failureFor(image.id)}
+								showAbi={showAbi}
 								onInstall={requestInstall}
 								onCancel={install.cancel}
 								onUninstall={removal.uninstall}

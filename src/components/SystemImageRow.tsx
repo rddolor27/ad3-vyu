@@ -21,6 +21,7 @@ interface SystemImageRowProps {
 	installRunning: boolean
 	uninstallBusyId: string | null
 	failure: string | null
+	showAbi: boolean
 	onInstall: (image: RemoteImage) => void
 	onCancel: () => void
 	onUninstall: (image: RemoteImage) => void
@@ -33,13 +34,14 @@ export const SystemImageRow = ({
 	installRunning,
 	uninstallBusyId,
 	failure,
+	showAbi,
 	onInstall,
 	onCancel,
 	onUninstall,
 	onDismissFailure,
 }: SystemImageRowProps): JSX.Element => {
 	const [confirming, setConfirming] = useState(false)
-	const title = imageLabel(image)
+	const title = imageLabel(image, showAbi)
 	const status = imageStatus(image)
 	const meta = imageMeta(image)
 	const uninstalling = uninstallBusyId === image.id
