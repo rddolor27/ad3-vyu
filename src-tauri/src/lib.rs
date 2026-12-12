@@ -85,10 +85,12 @@ pub fn run() {
             let jar = app
                 .path()
                 .resolve(scrcpy::SERVER_RESOURCE, BaseDirectory::Resource)?;
+            let locks = Arc::new(mirror::InputLocks::default());
             app.manage(Arc::new(mirror::MirrorHub::new(
                 app.handle().clone(),
                 Arc::clone(&config),
                 jar,
+                Arc::clone(&locks),
             )));
             app.manage(logcat::LogcatState::new(
                 Arc::clone(&config),
@@ -96,7 +98,6 @@ pub fn run() {
             ));
             app.manage(capture::GridRecordings::default());
             app.manage(terminal::TerminalHub::default());
-            let locks = Arc::new(mirror::InputLocks::default());
             app.manage(Arc::new(testrun::TestHub::new(
                 app.handle().clone(),
                 Arc::clone(&locks),
@@ -113,6 +114,7 @@ pub fn run() {
             ws::get_endpoint,
             mirror::start_mirror,
             mirror::stop_mirror,
+            mirror::set_input_override,
             mirror::device_power,
             rotation::set_rotation_lock,
             devices::list_devices,

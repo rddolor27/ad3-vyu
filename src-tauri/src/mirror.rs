@@ -101,6 +101,7 @@ pub struct Session {
     config: Mutex<Option<Bytes>>,
     recorder: Mutex<Option<Recorder>>,
     cancel: CancellationToken,
+    locks: Arc<InputLocks>,
 }
 
 pub struct ClientGuard(Arc<Session>);
@@ -271,6 +272,9 @@ impl Session {
         if self.role == Role::Customer {
             return Err("the customer screen is view-only".into());
         }
+        if self.locks.blocks(&self.serial) {
+            return Err("Maestro is driving this device".into());
+        }
         for message in control::to_controls(input, self.size()).map_err(|e| e.to_string())? {
             self.send(&message).await?;
         }
@@ -323,6 +327,17 @@ impl InputLocks {
     pub fn unlock(&self, serial: &str) {
         lock(&self.0).remove(serial);
     }
+
+    fn set_allowed(&self, serial: &str, allowed: bool) -> bool {
+        lock(&self.0)
+            .get_mut(serial)
+            .map(|allow| *allow = allowed)
+            .is_some()
+    }
+
+    fn blocks(&self, serial: &str) -> bool {
+        lock(&self.0).get(serial) == Some(&false)
+    }
 }
 
 pub struct MirrorHub {
@@ -333,10 +348,16 @@ pub struct MirrorHub {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     starting: Mutex<HashSet<(String, u32, Role)>>,
     swept: Mutex<HashMap<String, Arc<OnceCell<()>>>>,
+    locks: Arc<InputLocks>,
 }
 
 impl MirrorHub {
-    pub fn new(app: AppHandle, config: Arc<ConfigStore>, jar_path: PathBuf) -> Self {
+    pub fn new(
+        app: AppHandle,
+        config: Arc<ConfigStore>,
+        jar_path: PathBuf,
+        locks: Arc<InputLocks>,
+    ) -> Self {
         Self {
             app,
             config,
@@ -345,6 +366,7 @@ impl MirrorHub {
             sessions: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashSet::new()),
             swept: Mutex::new(HashMap::new()),
+            locks,
         }
     }
 
@@ -524,6 +546,7 @@ impl MirrorHub {
             config: Mutex::new(None),
             recorder: Mutex::new(None),
             cancel: CancellationToken::new(),
+            locks: Arc::clone(&self.locks),
         });
         lock(&self.sessions).insert(session_id.clone(), Arc::clone(&session));
 
@@ -781,6 +804,15 @@ pub fn stop_mirror(hub: State<'_, Arc<MirrorHub>>, session_id: String) {
     if let Some(session) = hub.session(&session_id) {
         session.cancel.cancel();
     }
+}
+
+#[tauri::command]
+pub fn set_input_override(locks: State<'_, Arc<InputLocks>>, serial: String, allow: bool) -> bool {
+    let locked = locks.set_allowed(&serial, allow);
+    if locked {
+        tracing::info!(%serial, allow, "mirror input override while Maestro drives");
+    }
+    locked
 }
 
 async fn wait_for_boot(server: &AdbServer, sel: &DeviceSel) -> Result<(), ScrcpyError> {
