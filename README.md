@@ -4,9 +4,13 @@
 
 <h1 align="center">ad3.vyu</h1>
 
+<p align="center"><b>Live view for agent and QA testing.</b></p>
+
 A lightweight Windows desktop app for testing Android devices over USB. It gives you one tab per device, with a clickable live mirror of the main screen, the customer screen when one is detected, and a filtered logcat panel.
 
 Built with Tauri 2 (Rust and React/TypeScript). It talks to the adb server that is already running on `127.0.0.1:5037`, and it mirrors screens with scrcpy-server 5.0.1.
+
+**Where it's heading:** agent and QA testing across Android, iOS and web. Today it works with Android devices and emulators.
 
 ## Features
 
