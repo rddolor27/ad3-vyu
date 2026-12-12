@@ -496,6 +496,17 @@ input {
 	color: var(--muted);
 }
 
+.tile-driving {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	margin-right: 6px;
+	color: var(--wait);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
 .tile-corner {
 	position: absolute;
 	right: 1px;

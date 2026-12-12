@@ -8,11 +8,13 @@ import {
 
 import type { DeviceView } from '../lib/ipc'
 import { useHiddenDevices } from '../state/hidden-devices'
+import { useMaestroDriving } from '../state/test-runs'
 import { CustomerScreens, useCustomerDisplaysOf } from './CustomerScreens'
 import { GridTools } from './GridTools'
 import { HiddenDevicesMenu } from './HiddenDevicesMenu'
 import { Icon } from './Icon'
 import { IconButton } from './IconButton'
+import { RunAllDevices } from './RunAllDevices'
 import { ScreenView } from './ScreenView'
 
 const GRID_MAX_SIZE = 1280
@@ -101,6 +103,21 @@ const parseShare = (value: unknown): number | null =>
 
 const without = <T,>(all: Record<string, T>, id: string): Record<string, T> =>
 	Object.fromEntries(Object.entries(all).filter(([key]) => key !== id))
+
+interface DrivingMarkProps {
+	serial: string
+}
+
+const DrivingMark = ({ serial }: DrivingMarkProps): JSX.Element | null =>
+	useMaestroDriving(serial) ? (
+		<span
+			className='tile-driving'
+			title='Maestro is driving this device: your clicks are blocked. Its tab can allow them.'
+		>
+			<span className='dot wait' />
+			Maestro
+		</span>
+	) : null
 
 const tileWidth = (unit: number, wide: boolean): number =>
 	Math.round(unit * (wide ? WIDE_FACTOR : 1))
@@ -382,6 +399,7 @@ export const DeviceGrid = ({
 				serials={shown.map((device) => device.serial)}
 				slot={toolsSlot}
 			>
+				{shown.length > 0 && <RunAllDevices devices={shown} />}
 				{hiddenDevices.length > 0 && (
 					<HiddenDevicesMenu
 						devices={hiddenDevices}
@@ -463,6 +481,7 @@ export const DeviceGrid = ({
 										>
 											{device.name}
 										</button>
+										<DrivingMark serial={device.serial} />
 										<IconButton
 											icon='eyeOff'
 											label={`Hide ${device.name}`}

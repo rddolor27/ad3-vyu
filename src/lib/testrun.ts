@@ -93,6 +93,21 @@ export type RunSpec =
 			headed: boolean
 	  }
 
+export const parseEnv = (text: string): EnvVar[] | string => {
+	const vars: EnvVar[] = []
+	for (const [i, raw] of text.split('\n').entries()) {
+		const line = raw.trim()
+		if (line === '' || line.startsWith('#')) continue
+		const eq = line.indexOf('=')
+		if (eq <= 0) return `Test data line ${i + 1}: use KEY=value`
+		vars.push({
+			key: line.slice(0, eq).trim(),
+			value: line.slice(eq + 1).trim(),
+		})
+	}
+	return vars
+}
+
 export const getTestTools = (): Promise<TestTools> =>
 	invoke<TestTools>('get_test_tools')
 

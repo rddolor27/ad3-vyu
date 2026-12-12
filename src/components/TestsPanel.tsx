@@ -6,9 +6,9 @@ import { type JSX, useEffect, useState } from 'react'
 
 import { warn } from '../lib/log'
 import {
-	type EnvVar,
 	getTestTools,
 	inspectTestFolder,
+	parseEnv,
 	type RunSpec,
 	startMaestroStudio,
 	stopTestRun,
@@ -42,21 +42,6 @@ interface Draft {
 const NO_DRAFT: Draft = { picked: new Set(), envText: '' }
 // Kept while the app runs, never saved: test data can hold passwords.
 const drafts = new Map<string, Draft>()
-
-const parseEnv = (text: string): EnvVar[] | string => {
-	const vars: EnvVar[] = []
-	for (const [i, raw] of text.split('\n').entries()) {
-		const line = raw.trim()
-		if (line === '' || line.startsWith('#')) continue
-		const eq = line.indexOf('=')
-		if (eq <= 0) return `Test data line ${i + 1}: use KEY=value`
-		vars.push({
-			key: line.slice(0, eq).trim(),
-			value: line.slice(eq + 1).trim(),
-		})
-	}
-	return vars
-}
 
 const describe = (run: TestRun): string =>
 	run.serials.length > 1
