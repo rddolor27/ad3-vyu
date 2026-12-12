@@ -24,12 +24,20 @@ const REPORT_FILE: &str = "report.xml";
 
 #[derive(Debug, Error)]
 pub enum TestRunError {
+    #[error("{0} is not a folder")]
+    NotAFolder(String),
+    #[error("{0}")]
+    NotTestFolder(String),
+    #[error("{0} was not found: install it or put it on PATH")]
+    ToolMissing(&'static str),
     #[error("refused: {0}")]
     Refused(String),
     #[error("{0} already has a Maestro run")]
     Busy(String),
     #[error("no such run: {0}")]
     UnknownRun(String),
+    #[error("can't save the run files: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +45,15 @@ pub enum TestRunError {
 pub enum RunKind {
     Maestro,
     Playwright,
+}
+
+impl RunKind {
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Maestro => "maestro",
+            Self::Playwright => "playwright",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -341,6 +358,24 @@ impl TestHub {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+// Under Downloads\ad3-vyu, so `reveal_file` already shows the run folders.
+pub(crate) async fn run_dir(app: &AppHandle, kind: RunKind) -> Result<PathBuf, TestRunError> {
+    let root = crate::files::downloads_root(app)
+        .map_err(|e| TestRunError::Refused(e.to_string()))?
+        .join("runs");
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let dir = root.join(format!(
+        "{}-{secs}-{:04x}",
+        kind.slug(),
+        rand::random::<u16>()
+    ));
+    tokio::fs::create_dir_all(&dir).await?;
+    Ok(dir)
 }
 
 fn now_ms() -> u64 {
