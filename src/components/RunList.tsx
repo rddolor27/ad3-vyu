@@ -169,12 +169,12 @@ export const RunList = ({
 								run={run}
 								title={describe(run)}
 								selected={run.id === selected?.id}
-								queuedAfter={
+								othersActive={
 									runs.filter(
 										(other) =>
 											other.batch === run.batch &&
 											other.id !== run.id &&
-											other.status === 'queued',
+											isActive(other),
 									).length
 								}
 								onSelect={() => choose(run)}
@@ -254,7 +254,7 @@ interface RunRowProps {
 	run: TestRun
 	title: string
 	selected: boolean
-	queuedAfter: number
+	othersActive: number
 	onSelect: () => void
 	onStop: () => void
 	onReport: () => void
@@ -265,7 +265,7 @@ const RunRow = ({
 	run,
 	title,
 	selected,
-	queuedAfter,
+	othersActive,
 	onSelect,
 	onStop,
 	onReport,
@@ -341,8 +341,8 @@ const RunRow = ({
 				{isActive(run) && (
 					<button
 						title={
-							queuedAfter > 0
-								? `Stop this run and the ${plural(queuedAfter, 'run')} queued after it`
+							othersActive > 0
+								? `Stop this run and the ${plural(othersActive, 'other run')} started with it`
 								: 'Stop this run'
 						}
 						onClick={onStop}
