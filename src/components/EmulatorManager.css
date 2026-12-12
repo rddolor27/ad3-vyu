@@ -1,18 +1,21 @@
 .emulator-backdrop {
+	--dialog-top: clamp(24px, 8vh, 96px);
 	position: fixed;
 	z-index: 100;
 	inset: 0;
 	display: grid;
-	place-items: center;
-	padding: 24px;
+	/* Anchored to the top: a centred dialog moves the control under the pointer whenever its content grows. */
+	place-items: start center;
+	padding: var(--dialog-top) 24px 24px;
 	background: rgb(0 0 0 / 55%);
 }
 
 .emulator-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(760px, calc(100vw - 48px));
-	height: min(640px, calc(100vh - 48px));
+	width: min(880px, calc(100vw - 48px));
+	min-height: min(420px, calc(100vh - var(--dialog-top) - 24px));
+	max-height: min(760px, calc(100vh - var(--dialog-top) - 24px));
 	border: 1px solid var(--border);
 	border-radius: 10px;
 	background: var(--panel);
@@ -56,6 +59,24 @@
 	overflow-y: auto;
 }
 
+.emulator-footer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 10px 16px;
+	border-top: 1px solid var(--border);
+}
+
+.emulator-footer:empty {
+	display: none;
+}
+
+.emulator-dialog .emulator-footer button {
+	padding: 5px 16px;
+}
+
 .emulator-dialog button {
 	padding: 3px 10px;
 	border: 1px solid var(--border);
@@ -67,6 +88,10 @@
 	border-color: var(--accent);
 }
 
+.emulator-dialog button:active:not(:disabled) {
+	background: var(--panel);
+}
+
 .emulator-dialog button:disabled {
 	opacity: 0.45;
 	cursor: default;
@@ -76,10 +101,18 @@
 	padding-inline: 7px;
 }
 
-.emulator-dialog button.primary {
+.emulator-dialog button.primary:not(.filled) {
 	border-color: var(--accent);
 	background: rgb(76 141 255 / 14%);
-	color: var(--accent);
+	color: color-mix(in srgb, var(--accent) 75%, white);
+}
+
+.emulator-dialog button.primary:not(.filled):hover:not(:disabled) {
+	background: rgb(76 141 255 / 22%);
+}
+
+.emulator-dialog button.primary:not(.filled):active:not(:disabled) {
+	background: rgb(76 141 255 / 30%);
 }
 
 .emulator-dialog button.danger,
@@ -583,7 +616,7 @@
 }
 
 .license-text {
-	max-height: min(380px, calc(100vh - 320px));
+	max-height: min(440px, calc(100vh - 300px));
 	margin: 0;
 	padding: 10px 12px;
 	border: 1px solid var(--border);

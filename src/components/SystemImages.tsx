@@ -24,12 +24,14 @@ interface PendingLicense {
 interface SystemImagesProps {
 	install: SystemImageInstall
 	changes: number
+	footer: HTMLElement | null
 	onChanged: () => void
 }
 
 export const SystemImages = ({
 	install,
 	changes,
+	footer,
 	onChanged,
 }: SystemImagesProps): JSX.Element => {
 	const { catalog, loading, error, refresh } = useRemoteCatalog(changes)
@@ -42,6 +44,7 @@ export const SystemImages = ({
 			<LicenseDialog
 				title={imageLabel(pending.image)}
 				license={pending.license}
+				footer={footer}
 				onCancel={() => setPending(null)}
 				onAccept={() => {
 					install.start(pending.image, true)

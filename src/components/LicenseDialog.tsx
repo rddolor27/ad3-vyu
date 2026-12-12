@@ -1,10 +1,12 @@
 import { type JSX, useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { License } from '../lib/ipc'
 
 interface LicenseDialogProps {
 	title: string
 	license: License
+	footer: HTMLElement | null
 	onAccept: () => void
 	onCancel: () => void
 }
@@ -12,6 +14,7 @@ interface LicenseDialogProps {
 export const LicenseDialog = ({
 	title,
 	license,
+	footer,
 	onAccept,
 	onCancel,
 }: LicenseDialogProps): JSX.Element => {
@@ -44,14 +47,22 @@ export const LicenseDialog = ({
 			>
 				{license.text}
 			</pre>
-			<div className='avd-form-actions'>
-				<button type='button' onClick={onCancel}>
-					Cancel
-				</button>
-				<button type='button' className='primary' onClick={onAccept}>
-					Accept and download
-				</button>
-			</div>
+			{footer &&
+				createPortal(
+					<>
+						<button type='button' onClick={onCancel}>
+							Cancel
+						</button>
+						<button
+							type='button'
+							className='primary filled'
+							onClick={onAccept}
+						>
+							Accept and download
+						</button>
+					</>,
+					footer,
+				)}
 		</section>
 	)
 }

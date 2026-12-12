@@ -70,6 +70,7 @@ const EmulatorDialog = ({
 	const [view, setView] = useState<View>('list')
 	const [origin, setOrigin] = useState<ImagesOrigin>('list')
 	const [imageChanges, setImageChanges] = useState(0)
+	const [footer, setFooter] = useState<HTMLDivElement | null>(null)
 	const toasts = useToast()
 	const { show: showToast, dismiss: dismissToast } = toasts
 	const { avds, error, refresh } = useAvds()
@@ -197,6 +198,7 @@ const EmulatorDialog = ({
 							<SystemImages
 								install={install}
 								changes={imageChanges}
+								footer={footer}
 								onChanged={onImagesChanged}
 							/>
 						)}
@@ -249,6 +251,7 @@ const EmulatorDialog = ({
 						onDismiss={dismissNote}
 					/>
 				</div>
+				<div className='emulator-footer' ref={setFooter} />
 			</div>
 		</div>
 	)
