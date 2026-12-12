@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 20 458.5 92">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 20 364 116">
 	<g fill="none" stroke="#f2f4f7" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round">
 		<path d="M46 76A20 24 0 0 0 6 76A20 24 0 0 0 46 76M46 52V100" />
 		<path d="M107 76A20 24 0 0 0 67 76A20 24 0 0 0 107 76M107 31V100" />
 		<path d="M130.14 39A16 16 0 1 1 144 63A18.5 18.5 0 1 1 127.98 90.75" />
-		<path d="M223.9 58A12 12 0 1 0 213.5 76A12 12 0 1 1 203.1 94" />
-		<path d="M287.5 59A24 24 0 1 0 287.5 93" />
-		<path d="M308.5 100V52M308.5 74A22 22 0 0 1 330.5 52" />
-		<path d="M351.5 100V52M351.5 76A20 24 0 0 1 391.5 76V100" />
-		<path d="M412.5 52H446.5L412.5 100H446.5" />
+		<path d="M200 52L219 100L238 52" />
+		<path d="M255 52L274 100M293 52L264.5 124" />
+		<path d="M312 52V76A20 24 0 0 0 352 76M352 52V100" />
 	</g>
 	<rect x="172" y="89.25" width="17.5" height="17.5" rx="4.5" fill="#2979ff" />
 </svg>
