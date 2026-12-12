@@ -12,6 +12,8 @@ interface DeviceTabsProps {
 	onRename: (serial: string, name: string) => void
 	onSelectGrid: (() => void) | null
 	gridSelected: boolean
+	onSelectWeb: () => void
+	webSelected: boolean
 }
 
 export const DeviceTabs = ({
@@ -21,6 +23,8 @@ export const DeviceTabs = ({
 	onRename,
 	onSelectGrid,
 	gridSelected,
+	onSelectWeb,
+	webSelected,
 }: DeviceTabsProps): JSX.Element => {
 	// Keyed by transport id too: a device removed mid-rename comes back with a
 	// new one, so the input doesn't pop up again.
@@ -44,6 +48,16 @@ export const DeviceTabs = ({
 						All devices
 					</button>
 				)}
+				<button
+					role='tab'
+					aria-selected={webSelected}
+					className='tab tab-grid'
+					title='Run Playwright tests in desktop browsers'
+					onClick={onSelectWeb}
+				>
+					<Icon name='open' />
+					Web
+				</button>
 				{devices.map((device, index) => {
 					if (
 						device.serial === editing?.serial &&
@@ -69,7 +83,9 @@ export const DeviceTabs = ({
 							key={device.serial}
 							role='tab'
 							aria-selected={
-								!gridSelected && device.serial === selected
+								!gridSelected &&
+								!webSelected &&
+								device.serial === selected
 							}
 							className={device.gone ? 'tab gone' : 'tab'}
 							title={`${shortcut}double-click to rename`}

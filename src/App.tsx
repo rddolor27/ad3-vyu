@@ -1,4 +1,4 @@
-import { type JSX, useEffect, useState } from 'react'
+import { type JSX, lazy, Suspense, useEffect, useState } from 'react'
 
 import { BrandMark } from './components/BrandMark'
 import { DeviceGrid } from './components/DeviceGrid'
@@ -13,25 +13,36 @@ import { FOCUS_LOG_FILTER_EVENT } from './lib/logcat'
 import { useDevices } from './state/devices'
 import { useLoopbackCheck } from './state/transport'
 
+const WebTests = lazy(() =>
+	import('./components/WebTests').then((m) => ({ default: m.WebTests })),
+)
+
 export const App = (): JSX.Element => {
 	const { devices, adb } = useDevices()
 	const loopback = useLoopbackCheck()
 	const [selected, setSelected] = useState<string | null>(null)
 	const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set())
 	const [grid, setGrid] = useState(false)
+	const [web, setWeb] = useState(false)
 	const [gridTools, setGridTools] = useState<HTMLElement | null>(null)
 	const [emulatorsOpen, setEmulatorsOpen] = useState(false)
 	const current =
 		devices.find((d) => d.serial === selected) ?? devices[0] ?? null
 	const currentSerial = current?.serial ?? null
 	const onlineDevices = devices.filter((d) => d.state === 'device' && !d.gone)
-	const showGrid = grid && onlineDevices.length > 0
-	const visibleSerial = showGrid ? null : currentSerial
+	const showGrid = grid && !web && onlineDevices.length > 0
+	const visibleSerial = showGrid || web ? null : currentSerial
 
 	// The hub replaces a session for the same screen, so the grid and a
 	// device pane must never mirror it at once.
 	const selectGrid = (): void => {
+		setWeb(false)
 		setGrid(true)
+	}
+
+	const selectWeb = (): void => {
+		setGrid(false)
+		setWeb(true)
 	}
 
 	const select = (serial: string): void => {
@@ -42,6 +53,7 @@ export const App = (): JSX.Element => {
 			return keep.length === 0 ? prev : new Set([...prev, ...keep])
 		})
 		setGrid(false)
+		setWeb(false)
 		setSelected(serial)
 	}
 
@@ -95,11 +107,12 @@ export const App = (): JSX.Element => {
 	}
 
 	// Opened panes stay mounted and a hidden screen keeps its last frame, so returning never shows a black canvas.
-	const mounted = showGrid
-		? []
-		: devices.filter(
-				(d) => d.serial === currentSerial || visited.has(d.serial),
-			)
+	const mounted =
+		showGrid || web
+			? []
+			: devices.filter(
+					(d) => d.serial === currentSerial || visited.has(d.serial),
+				)
 
 	return (
 		<div className='app'>
@@ -111,6 +124,8 @@ export const App = (): JSX.Element => {
 					onRename={rename}
 					onSelectGrid={onlineDevices.length > 0 ? selectGrid : null}
 					gridSelected={showGrid}
+					onSelectWeb={selectWeb}
+					webSelected={web}
 				/>
 				<span className='topbar-tools' ref={setGridTools} />
 				<EmulatorManager
@@ -120,11 +135,16 @@ export const App = (): JSX.Element => {
 				/>
 			</header>
 			<main className='content'>
-				{!current && (
+				{!current && !web && (
 					<NoDevices
 						adb={adb}
 						onOpenEmulators={() => setEmulatorsOpen(true)}
 					/>
+				)}
+				{web && (
+					<Suspense fallback={null}>
+						<WebTests />
+					</Suspense>
 				)}
 				{showGrid && (
 					<DeviceGrid
