@@ -7,7 +7,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::adb;
 
-use super::{Input, RunCommand, Session, TerminalError, shell};
+use super::{Input, RunCommand, Session, TerminalError, lock, shell};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -70,12 +70,12 @@ fn spawn_pty(
     }
     let mut reader = pair.master.try_clone_reader().map_err(spawn_error)?;
     let mut writer = pair.master.take_writer().map_err(spawn_error)?;
-    let master = pair.master;
+    *lock(&session.pty) = Some(pair.master);
     let mut killer = child.clone_killer();
 
     let output = Arc::clone(&session);
-    // portable-pty opens ConPTY with INHERIT_CURSOR: output waits for a cursor report, and a run may have no viewer.
-    let mut query_pending = program;
+    // ConPTY (INHERIT_CURSOR) holds all output until the cursor is reported; a query left in the scrollback is answered again on reattach.
+    let mut query_pending = true;
     thread("terminal-read", move || {
         let mut buf = vec![0u8; READ_CHUNK];
         loop {
@@ -118,7 +118,9 @@ fn spawn_pty(
                     }
                 }
                 Input::Resize { rows, cols } => {
-                    if let Err(e) = master.resize(pty_size(rows, cols)) {
+                    if let Some(pty) = lock(&session.pty).as_ref()
+                        && let Err(e) = pty.resize(pty_size(rows, cols))
+                    {
                         tracing::debug!(id, "terminal resize failed: {e}");
                     }
                 }
@@ -135,7 +137,7 @@ fn spawn_pty(
             tracing::debug!(id, "terminal kill: {e}");
         }
         drop(writer);
-        drop(master);
+        session.close_pty();
     })?;
     Ok(())
 }

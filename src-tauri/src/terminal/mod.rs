@@ -6,8 +6,10 @@ mod shell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use bytes::Bytes;
+use portable_pty::MasterPty;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use thiserror::Error;
@@ -20,6 +22,7 @@ use shell::ShellInfo;
 const SCROLLBACK_BYTES: usize = 1024 * 1024;
 const VIEWER_QUEUE: usize = 1024;
 const DEFAULT_SIZE: (u16, u16) = (24, 100);
+const EXIT_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Error)]
 pub enum TerminalError {
@@ -117,6 +120,7 @@ pub struct Session {
     input: mpsc::UnboundedSender<Input>,
     ended: CancellationToken,
     tree_pid: OnceLock<u32>,
+    pty: Mutex<Option<Box<dyn MasterPty + Send>>>,
     shared: Mutex<Shared>,
 }
 
@@ -128,6 +132,7 @@ impl Session {
             input,
             ended: CancellationToken::new(),
             tree_pid: OnceLock::new(),
+            pty: Mutex::new(None),
             shared: Mutex::new(Shared {
                 scrollback: VecDeque::new(),
                 viewer: None,
@@ -229,6 +234,12 @@ impl Session {
         self.shared().exit.is_none()
     }
 
+    // ClosePseudoConsole blocks until conhost exits, and conhost ends the processes still attached.
+    fn close_pty(&self) {
+        let pty = lock(&self.pty).take();
+        drop(pty);
+    }
+
     pub(crate) fn close(&self) {
         if self.input.send(Input::Close).is_err() {
             tracing::debug!(id = %self.id, "terminal already closed");
@@ -246,17 +257,38 @@ impl TerminalHub {
         lock(&self.sessions).get(id).cloned()
     }
 
-    // Runs on the exit path, where the blocking tree kill is fine.
+    // Runs on the exit path: blocking is fine, and the write threads may not run again before the process exits.
     pub fn stop_all(&self) {
         let sessions: Vec<Arc<Session>> = lock(&self.sessions).drain().map(|(_, s)| s).collect();
-        for session in sessions {
+        if sessions.is_empty() {
+            return;
+        }
+        tracing::info!(count = sessions.len(), "closing terminals at exit");
+        for session in &sessions {
             // An exited program's PID may already belong to another process.
             if let Some(pid) = session.tree_pid.get()
                 && session.running()
             {
                 host::kill_tree(*pid);
             }
-            session.close();
+        }
+        let (done, closed) = std::sync::mpsc::channel();
+        let closer = std::thread::Builder::new()
+            .name("terminal-exit".to_owned())
+            .spawn(move || {
+                for session in &sessions {
+                    session.close_pty();
+                    session.close();
+                }
+                let _ = done.send(());
+            });
+        match closer {
+            Ok(_) => {
+                if closed.recv_timeout(EXIT_GRACE).is_err() {
+                    tracing::warn!("terminals still closing at exit");
+                }
+            }
+            Err(e) => tracing::warn!("can't close the terminals at exit: {e}"),
         }
     }
 
