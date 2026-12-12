@@ -130,7 +130,7 @@ async fn install(serial: &str, name: &str, apk: &[u8]) -> Result<String, AppsErr
     let server = AdbServer::default();
     let sel = DeviceSel::Serial(serial.to_owned());
     let remote = format!(
-        "/data/local/tmp/ad3-scrnz-install-{:016x}.apk",
+        "/data/local/tmp/ad3-vyu-install-{:016x}.apk",
         rand::random::<u64>()
     );
     let result = stage_and_install(&server, &sel, apk, &remote).await;

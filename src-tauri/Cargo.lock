@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "ad3-scrnz"
+name = "ad3-vyu"
 version = "0.0.1"
 dependencies = [
  "bytes",

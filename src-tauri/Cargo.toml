@@ -1,5 +1,5 @@
 [package]
-name = "ad3-scrnz"
+name = "ad3-vyu"
 version = "0.0.1"
 description = "Lightweight multi-device Android screen mirror + logcat viewer"
 authors = ["rddolor27"]
@@ -7,7 +7,7 @@ license = "Apache-2.0"
 edition = "2024"
 
 [lib]
-name = "ad3_scrnz_lib"
+name = "ad3_vyu_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
