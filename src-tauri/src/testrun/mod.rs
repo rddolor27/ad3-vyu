@@ -1,10 +1,414 @@
+mod junit;
+mod maestro;
+mod playwright;
 mod tools;
 
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+use thiserror::Error;
+use tokio_util::sync::CancellationToken;
+
+use crate::mirror::InputLocks;
+use crate::terminal::{RunCommand, TerminalHub};
 use tools::TestTools;
+
+const RUNS_KEPT: usize = 20;
+const RUNS_EVENT: &str = "test-runs-changed";
+const REPORT_FILE: &str = "report.xml";
+
+#[derive(Debug, Error)]
+pub enum TestRunError {
+    #[error("refused: {0}")]
+    Refused(String),
+    #[error("{0} already has a Maestro run")]
+    Busy(String),
+    #[error("no such run: {0}")]
+    UnknownRun(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RunKind {
+    Maestro,
+    Playwright,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RunStatus {
+    Queued,
+    Running,
+    Passed,
+    Failed,
+    Stopped,
+    Error,
+}
+
+impl RunStatus {
+    fn is_final(self) -> bool {
+        !matches!(self, Self::Queued | Self::Running)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Passed,
+    Failed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseResult {
+    pub suite: String,
+    pub name: String,
+    pub outcome: Outcome,
+    pub duration_ms: u64,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestRun {
+    pub id: String,
+    pub batch: String,
+    pub kind: RunKind,
+    pub serials: Vec<String>,
+    pub folder: String,
+    pub target: String,
+    pub status: RunStatus,
+    pub terminal_id: Option<String>,
+    pub started_at_ms: Option<u64>,
+    pub ended_at_ms: Option<u64>,
+    pub exit_code: Option<u32>,
+    pub results: Vec<CaseResult>,
+    pub artifacts: String,
+    pub screenshots: Vec<String>,
+    pub warnings: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestFolder {
+    pub path: String,
+    pub name: String,
+    pub kind: RunKind,
+    pub flows: Vec<String>,
+    pub projects: Vec<String>,
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RunSpec {
+    Maestro(maestro::MaestroSpec),
+    Playwright(playwright::PlaywrightSpec),
+}
+
+pub struct Job {
+    pub kind: RunKind,
+    pub serials: Vec<String>,
+    pub folder: PathBuf,
+    pub target: String,
+    pub dir: PathBuf,
+    pub warnings: Vec<String>,
+    pub command: RunCommand,
+}
+
+enum Ended {
+    NotStarted,
+    Failed(String),
+    Exited { code: Option<u32>, stopped: bool },
+}
+
+pub struct TestHub {
+    app: AppHandle,
+    locks: Arc<InputLocks>,
+    runs: Mutex<VecDeque<TestRun>>,
+    batches: Mutex<HashMap<String, CancellationToken>>,
+    busy: Mutex<HashSet<String>>,
+}
+
+impl TestHub {
+    pub fn new(app: AppHandle, locks: Arc<InputLocks>) -> Self {
+        Self {
+            app,
+            locks,
+            runs: Mutex::new(VecDeque::new()),
+            batches: Mutex::new(HashMap::new()),
+            busy: Mutex::new(HashSet::new()),
+        }
+    }
+
+    pub fn snapshot(&self) -> Vec<TestRun> {
+        lock(&self.runs).iter().cloned().collect()
+    }
+
+    fn emit(&self) {
+        if let Err(e) = self.app.emit(RUNS_EVENT, self.snapshot()) {
+            tracing::warn!("can't send {RUNS_EVENT}: {e}");
+        }
+    }
+
+    fn update(&self, id: &str, change: impl FnOnce(&mut TestRun)) {
+        let found = lock(&self.runs)
+            .iter_mut()
+            .find(|run| run.id == id)
+            .map(change)
+            .is_some();
+        if found {
+            self.emit();
+        }
+    }
+
+    fn admit(&self, new: Vec<TestRun>) {
+        let mut dropped = Vec::new();
+        {
+            let mut runs = lock(&self.runs);
+            runs.extend(new);
+            while runs.len() > RUNS_KEPT {
+                let Some(oldest) = runs.iter().position(|run| run.status.is_final()) else {
+                    break;
+                };
+                dropped.extend(runs.remove(oldest).and_then(|run| run.terminal_id));
+            }
+        }
+        if let Some(terminals) = self.app.try_state::<TerminalHub>() {
+            for id in dropped {
+                terminals.stop(&id);
+            }
+        }
+        self.emit();
+    }
+
+    fn reserve(&self, serials: &[String]) -> Result<(), TestRunError> {
+        let mut busy = lock(&self.busy);
+        if let Some(taken) = serials.iter().find(|serial| busy.contains(*serial)) {
+            return Err(TestRunError::Busy(taken.clone()));
+        }
+        busy.extend(serials.iter().cloned());
+        Ok(())
+    }
+
+    pub fn stop(&self, id: &str) -> Result<(), TestRunError> {
+        let batch = lock(&self.runs)
+            .iter()
+            .find(|run| run.id == id)
+            .map(|run| run.batch.clone())
+            .ok_or_else(|| TestRunError::UnknownRun(id.to_owned()))?;
+        if let Some(token) = lock(&self.batches).get(&batch) {
+            tracing::info!(id, batch, "test run stop requested");
+            token.cancel();
+        }
+        Ok(())
+    }
+
+    pub fn stop_all(&self) {
+        for token in lock(&self.batches).values() {
+            token.cancel();
+        }
+    }
+
+    pub async fn start(self: &Arc<Self>, spec: RunSpec) -> Result<Vec<TestRun>, TestRunError> {
+        let jobs = match spec {
+            RunSpec::Maestro(spec) => vec![maestro::prepare(&self.app, spec).await?],
+            RunSpec::Playwright(spec) => playwright::prepare(&self.app, spec).await?,
+        };
+        let devices: Vec<String> = jobs
+            .iter()
+            .filter(|job| job.kind == RunKind::Maestro)
+            .flat_map(|job| job.serials.iter().cloned())
+            .collect();
+        self.reserve(&devices)?;
+        let batch = format!("batch-{:012x}", rand::random::<u64>() >> 16);
+        let runs: Vec<TestRun> = jobs
+            .iter()
+            .map(|job| TestRun {
+                id: format!("run-{:012x}", rand::random::<u64>() >> 16),
+                batch: batch.clone(),
+                kind: job.kind,
+                serials: job.serials.clone(),
+                folder: job.folder.display().to_string(),
+                target: job.target.clone(),
+                status: RunStatus::Queued,
+                terminal_id: None,
+                started_at_ms: None,
+                ended_at_ms: None,
+                exit_code: None,
+                results: Vec::new(),
+                artifacts: job.dir.display().to_string(),
+                screenshots: Vec::new(),
+                warnings: job.warnings.clone(),
+                error: None,
+            })
+            .collect();
+        let token = CancellationToken::new();
+        lock(&self.batches).insert(batch.clone(), token.clone());
+        self.admit(runs.clone());
+        tracing::info!(batch, runs = runs.len(), "test runs queued");
+        let hub = Arc::clone(self);
+        let ids: Vec<String> = runs.iter().map(|run| run.id.clone()).collect();
+        tauri::async_runtime::spawn(async move {
+            for (id, job) in ids.iter().zip(jobs) {
+                hub.execute(id, job, &token).await;
+            }
+            lock(&hub.batches).remove(&batch);
+        });
+        Ok(runs)
+    }
+
+    async fn execute(&self, id: &str, job: Job, token: &CancellationToken) {
+        let Job {
+            kind,
+            serials,
+            dir,
+            command,
+            ..
+        } = job;
+        let drives = kind == RunKind::Maestro;
+        if drives {
+            for serial in &serials {
+                self.locks.lock(serial);
+            }
+        }
+        let ended = self.run_program(id, command, token).await;
+        let (status, error, exit_code, results) = match ended {
+            Ended::NotStarted => (RunStatus::Stopped, None, None, Vec::new()),
+            Ended::Failed(e) => (RunStatus::Error, Some(e), None, Vec::new()),
+            Ended::Exited { code, stopped } => {
+                let report = read_report(&dir).await;
+                let (status, error) = final_status(code, stopped, &report);
+                (status, error, code, report.unwrap_or_default())
+            }
+        };
+        if drives {
+            for serial in &serials {
+                self.locks.unlock(serial);
+            }
+            let mut busy = lock(&self.busy);
+            for serial in &serials {
+                busy.remove(serial);
+            }
+        }
+        self.update(id, |run| {
+            run.status = status;
+            run.error = error;
+            run.exit_code = exit_code;
+            run.results = results;
+            run.ended_at_ms = Some(now_ms());
+        });
+        tracing::info!(id, ?status, ?exit_code, "test run ended");
+    }
+
+    async fn run_program(&self, id: &str, command: RunCommand, token: &CancellationToken) -> Ended {
+        if token.is_cancelled() {
+            return Ended::NotStarted;
+        }
+        let Some(terminals) = self.app.try_state::<TerminalHub>() else {
+            return Ended::Failed("the terminal hub isn't running".into());
+        };
+        let (started, session) = match terminals.start_program(command).await {
+            Ok(pair) => pair,
+            Err(e) => {
+                tracing::warn!(id, "test run didn't start: {e}");
+                return Ended::Failed(e.to_string());
+            }
+        };
+        tracing::info!(id, terminal = %started.id, "test run started");
+        self.update(id, |run| {
+            run.status = RunStatus::Running;
+            run.terminal_id = Some(started.id);
+            run.started_at_ms = Some(now_ms());
+        });
+        let (code, stopped) = tokio::select! {
+            code = session.exited() => (code, false),
+            () = token.cancelled() => {
+                session.close();
+                (session.exited().await, true)
+            }
+        };
+        Ended::Exited { code, stopped }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+async fn read_report(dir: &Path) -> Result<Vec<CaseResult>, String> {
+    let xml = tokio::fs::read_to_string(dir.join(REPORT_FILE))
+        .await
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => format!("no {REPORT_FILE} was written"),
+            _ => format!("can't read {REPORT_FILE}: {e}"),
+        })?;
+    junit::parse(&xml).map_err(|e| e.to_string())
+}
+
+fn final_status(
+    code: Option<u32>,
+    stopped: bool,
+    report: &Result<Vec<CaseResult>, String>,
+) -> (RunStatus, Option<String>) {
+    if stopped {
+        return (RunStatus::Stopped, None);
+    }
+    match report {
+        Ok(cases) if code == Some(0) && cases.iter().all(|c| c.outcome != Outcome::Failed) => {
+            (RunStatus::Passed, None)
+        }
+        Ok(_) => (RunStatus::Failed, None),
+        Err(e) if code == Some(0) => (RunStatus::Error, Some(format!("no usable report: {e}"))),
+        Err(e) => (RunStatus::Failed, Some(format!("no usable report: {e}"))),
+    }
+}
 
 #[tauri::command]
 pub async fn get_test_tools() -> Result<TestTools, String> {
     tauri::async_runtime::spawn_blocking(tools::detect)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_test_runs(hub: State<'_, Arc<TestHub>>) -> Vec<TestRun> {
+    hub.snapshot()
+}
+
+#[tauri::command]
+pub fn stop_test_run(hub: State<'_, Arc<TestHub>>, id: String) -> Result<(), String> {
+    hub.stop(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn start_test_run(
+    hub: State<'_, Arc<TestHub>>,
+    spec: RunSpec,
+) -> Result<Vec<TestRun>, String> {
+    hub.inner().start(spec).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn inspect_test_folder(path: String, kind: RunKind) -> Result<TestFolder, String> {
+    let path = PathBuf::from(path);
+    match kind {
+        RunKind::Maestro => maestro::inspect(path).await,
+        RunKind::Playwright => playwright::inspect(path).await,
+    }
+    .map_err(|e| e.to_string())
 }

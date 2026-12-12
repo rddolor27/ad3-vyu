@@ -96,6 +96,12 @@ pub fn run() {
             ));
             app.manage(capture::GridRecordings::default());
             app.manage(terminal::TerminalHub::default());
+            let locks = Arc::new(mirror::InputLocks::default());
+            app.manage(Arc::new(testrun::TestHub::new(
+                app.handle().clone(),
+                Arc::clone(&locks),
+            )));
+            app.manage(locks);
             app.manage(stats::StatsState::new());
             app.manage(emulator::EmulatorState::new(app.path().app_log_dir().ok()));
             app.manage(sysimg::SysImgState::default());
@@ -147,6 +153,10 @@ pub fn run() {
             terminal::list_terminal_shells,
             terminal::stop_terminal,
             testrun::get_test_tools,
+            testrun::list_test_runs,
+            testrun::start_test_run,
+            testrun::stop_test_run,
+            testrun::inspect_test_folder,
             emulator::list_avds,
             emulator::start_emulator,
             emulator::stop_emulator,
@@ -164,6 +174,9 @@ pub fn run() {
         .run(|app, event| {
             if !matches!(event, tauri::RunEvent::Exit) {
                 return;
+            }
+            if let Some(tests) = app.try_state::<Arc<testrun::TestHub>>() {
+                tests.stop_all();
             }
             if let Some(terminals) = app.try_state::<terminal::TerminalHub>() {
                 terminals.stop_all();

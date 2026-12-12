@@ -224,7 +224,6 @@ impl Session {
         self.ended.cancelled()
     }
 
-    #[expect(dead_code, reason = "test runs wait on it from the next commit")]
     pub async fn exited(&self) -> Option<u32> {
         self.ended().await;
         self.shared().exit.flatten()
@@ -355,7 +354,6 @@ impl TerminalHub {
         Ok(started)
     }
 
-    #[expect(dead_code, reason = "test runs start programs from the next commit")]
     pub async fn start_program(
         &self,
         run: RunCommand,

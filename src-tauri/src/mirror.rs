@@ -312,6 +312,19 @@ impl Drop for Starting<'_> {
     }
 }
 
+#[derive(Default)]
+pub struct InputLocks(Mutex<HashMap<String, bool>>);
+
+impl InputLocks {
+    pub fn lock(&self, serial: &str) {
+        lock(&self.0).insert(serial.to_owned(), false);
+    }
+
+    pub fn unlock(&self, serial: &str) {
+        lock(&self.0).remove(serial);
+    }
+}
+
 pub struct MirrorHub {
     app: AppHandle,
     config: Arc<ConfigStore>,
