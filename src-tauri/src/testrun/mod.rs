@@ -15,7 +15,7 @@ use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 
 use crate::mirror::InputLocks;
-use crate::terminal::{RunCommand, TerminalHub};
+use crate::terminal::{RunCommand, TerminalError, TerminalHub, TerminalStarted};
 use tools::TestTools;
 
 const RUNS_KEPT: usize = 20;
@@ -38,6 +38,8 @@ pub enum TestRunError {
     UnknownRun(String),
     #[error("can't save the run files: {0}")]
     Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Terminal(#[from] TerminalError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +234,27 @@ impl TestHub {
         for token in lock(&self.batches).values() {
             token.cancel();
         }
+    }
+
+    async fn report(&self, id: &str) -> Result<RunCommand, TestRunError> {
+        let (folder, dir, target) = {
+            let runs = lock(&self.runs);
+            let run = runs
+                .iter()
+                .find(|run| run.id == id)
+                .ok_or_else(|| TestRunError::UnknownRun(id.to_owned()))?;
+            if run.kind != RunKind::Playwright {
+                return Err(TestRunError::Refused(
+                    "only Playwright runs have an HTML report".into(),
+                ));
+            }
+            (
+                PathBuf::from(&run.folder),
+                PathBuf::from(&run.artifacts),
+                run.target.clone(),
+            )
+        };
+        playwright::report(folder, &dir, &target).await
     }
 
     pub async fn start(self: &Arc<Self>, spec: RunSpec) -> Result<Vec<TestRun>, TestRunError> {
@@ -446,4 +469,45 @@ pub async fn inspect_test_folder(path: String, kind: RunKind) -> Result<TestFold
         RunKind::Playwright => playwright::inspect(path).await,
     }
     .map_err(|e| e.to_string())
+}
+
+async fn open_terminal(
+    terminals: &TerminalHub,
+    command: Result<RunCommand, TestRunError>,
+) -> Result<TerminalStarted, String> {
+    let started = match command {
+        Ok(command) => terminals.start_program(command).await.map_err(Into::into),
+        Err(e) => Err(e),
+    };
+    started
+        .map(|(started, _)| started)
+        .map_err(|e: TestRunError| e.to_string())
+}
+
+#[tauri::command]
+pub async fn show_test_report(
+    hub: State<'_, Arc<TestHub>>,
+    terminals: State<'_, TerminalHub>,
+    id: String,
+) -> Result<TerminalStarted, String> {
+    open_terminal(&terminals, hub.report(&id).await).await
+}
+
+#[tauri::command]
+pub async fn start_codegen(
+    terminals: State<'_, TerminalHub>,
+    folder: String,
+    browser: String,
+    url: String,
+) -> Result<TerminalStarted, String> {
+    let command = playwright::codegen(PathBuf::from(folder), &browser, &url).await;
+    open_terminal(&terminals, command).await
+}
+
+#[tauri::command]
+pub async fn start_ui_mode(
+    terminals: State<'_, TerminalHub>,
+    folder: String,
+) -> Result<TerminalStarted, String> {
+    open_terminal(&terminals, playwright::ui_mode(PathBuf::from(folder)).await).await
 }

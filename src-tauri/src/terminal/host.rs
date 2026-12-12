@@ -46,7 +46,7 @@ pub fn spawn_program(
     if run.sdk_adb {
         link_to_device(&mut cmd, run.serial.as_deref());
     }
-    spawn_pty(session, input, close, cmd, true)
+    spawn_pty(session, input, close, cmd, run.kill_tree)
 }
 
 fn spawn_pty(
@@ -54,7 +54,7 @@ fn spawn_pty(
     mut input: UnboundedReceiver<Input>,
     close: UnboundedSender<Input>,
     cmd: CommandBuilder,
-    program: bool,
+    whole_tree: bool,
 ) -> Result<(), TerminalError> {
     let (rows, cols) = session.size();
     let pair = native_pty_system()
@@ -62,7 +62,7 @@ fn spawn_pty(
         .map_err(spawn_error)?;
     let mut child = pair.slave.spawn_command(cmd).map_err(spawn_error)?;
     drop(pair.slave);
-    *lock(&session.tree_pid) = child.process_id().filter(|_| program);
+    *lock(&session.tree_pid) = child.process_id().filter(|_| whole_tree);
     let mut reader = pair.master.try_clone_reader().map_err(spawn_error)?;
     let mut writer = pair.master.take_writer().map_err(spawn_error)?;
     *lock(&session.pty) = Some(pair.master);

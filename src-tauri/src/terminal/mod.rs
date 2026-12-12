@@ -76,6 +76,7 @@ pub struct RunCommand {
     pub env: Vec<(String, String)>,
     pub serial: Option<String>,
     pub sdk_adb: bool,
+    pub kill_tree: bool,
 }
 
 impl RunCommand {

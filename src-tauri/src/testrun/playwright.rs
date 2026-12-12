@@ -14,6 +14,10 @@ use crate::terminal::RunCommand;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const LIST_TIMEOUT: Duration = Duration::from_secs(60);
 const ERROR_LINES: usize = 20;
+const HTML_DIR: &str = "html";
+const REPORT_HOST: &str = "127.0.0.1";
+const CODEGEN_BROWSERS: [&str; 3] = ["chromium", "firefox", "webkit"];
+const URL_MAX: usize = 2048;
 const CONFIG_NAMES: [&str; 6] = [
     "playwright.config.ts",
     "playwright.config.js",
@@ -221,9 +225,8 @@ fn command(
     spec: &PlaywrightSpec,
 ) -> RunCommand {
     let report = dir.join(super::REPORT_FILE).display().to_string();
-    let html = dir.join("html").display().to_string();
+    let html = dir.join(HTML_DIR).display().to_string();
     let mut args = vec![
-        cli.script.display().to_string(),
         "test".to_owned(),
         "--reporter=line,junit,html".to_owned(),
         "--output".to_owned(),
@@ -239,10 +242,6 @@ fn command(
     }
     args.extend(spec.files.iter().cloned());
     RunCommand {
-        title: format!("Playwright · {project}"),
-        program: cli.node.clone(),
-        args,
-        cwd: folder.to_path_buf(),
         env: vec![
             ("PLAYWRIGHT_JUNIT_OUTPUT_FILE".to_owned(), report.clone()),
             ("PLAYWRIGHT_JUNIT_OUTPUT_NAME".to_owned(), report),
@@ -250,7 +249,95 @@ fn command(
             ("PLAYWRIGHT_HTML_REPORT".to_owned(), html),
             ("PLAYWRIGHT_HTML_OPEN".to_owned(), "never".to_owned()),
         ],
+        ..node_command(cli, folder, format!("Playwright · {project}"), args)
+    }
+}
+
+fn node_command(cli: &Cli, folder: &Path, title: String, args: Vec<String>) -> RunCommand {
+    RunCommand {
+        title,
+        program: cli.node.clone(),
+        args: std::iter::once(cli.script.display().to_string())
+            .chain(args)
+            .collect(),
+        cwd: folder.to_path_buf(),
+        env: Vec::new(),
         serial: None,
         sdk_adb: false,
+        kill_tree: true,
     }
+}
+
+pub async fn report(folder: PathBuf, dir: &Path, target: &str) -> Result<RunCommand, TestRunError> {
+    let html = dir.join(HTML_DIR);
+    let index = tokio::fs::metadata(html.join("index.html")).await;
+    if !index.is_ok_and(|meta| meta.is_file()) {
+        return Err(TestRunError::Refused("this run has no HTML report".into()));
+    }
+    let cli = locate(folder.clone()).await?;
+    let args = vec![
+        "show-report".to_owned(),
+        html.display().to_string(),
+        "--host".to_owned(),
+        REPORT_HOST.to_owned(),
+    ];
+    Ok(RunCommand {
+        // show-report starts the default browser inside its own process tree: killing the tree would close it.
+        kill_tree: false,
+        ..node_command(&cli, &folder, format!("Report · {target}"), args)
+    })
+}
+
+pub async fn codegen(
+    folder: PathBuf,
+    browser: &str,
+    url: &str,
+) -> Result<RunCommand, TestRunError> {
+    if !CODEGEN_BROWSERS.contains(&browser) {
+        return Err(TestRunError::Refused(format!(
+            "can't record in {browser:?}"
+        )));
+    }
+    if !plain_url(url) {
+        return Err(TestRunError::Refused(
+            "the address must start with http:// or https:// and have no spaces".into(),
+        ));
+    }
+    let cli = locate(folder.clone()).await?;
+    let args = vec![
+        "codegen".to_owned(),
+        "--browser".to_owned(),
+        browser.to_owned(),
+        url.to_owned(),
+    ];
+    Ok(node_command(
+        &cli,
+        &folder,
+        format!("Record · {browser}"),
+        args,
+    ))
+}
+
+pub async fn ui_mode(folder: PathBuf) -> Result<RunCommand, TestRunError> {
+    let cli = locate(folder.clone()).await?;
+    let name = folder
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let args = vec!["test".to_owned(), "--ui".to_owned()];
+    Ok(node_command(
+        &cli,
+        &folder,
+        format!("Playwright UI · {name}"),
+        args,
+    ))
+}
+
+fn plain_url(url: &str) -> bool {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"));
+    rest.is_some_and(|rest| !rest.is_empty())
+        && url.len() <= URL_MAX
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
