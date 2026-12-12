@@ -1,6 +1,7 @@
 import { type JSX, lazy, Suspense, useRef, useState } from 'react'
 
 import {
+	elapsedText,
 	isStartingEmulator,
 	stateHint,
 	stateLabel,
@@ -9,6 +10,7 @@ import {
 import { type DeviceView, isEmulator, stopEmulator } from '../lib/ipc'
 import { warn } from '../lib/log'
 import { useDeviceRecording } from '../state/device-recording'
+import { useElapsedMs } from '../state/elapsed'
 import { useNote } from '../state/note'
 import { AppMenu } from './AppMenu'
 import { RecordingTimer } from './CaptureButtons'
@@ -113,6 +115,8 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 	const hint = stateHint(device)
 	const online = device.state === 'device' && !device.gone
 	const booting = isStartingEmulator(device)
+	const bootElapsedMs = useElapsedMs(booting)
+	const startingHere = booting && view === 'screen'
 
 	return (
 		<section className='pane pane-wide'>
@@ -158,7 +162,7 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 					))}
 				</div>
 			</header>
-			{hint && <p className={`hint ${tone}`}>{hint}</p>}
+			{hint && !startingHere && <p className={`hint ${tone}`}>{hint}</p>}
 			{online && (
 				<ScreenLayout
 					serial={device.serial}
@@ -171,11 +175,16 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 					onOpenPanel={openPanel}
 				/>
 			)}
-			{view === 'screen' && !online && (
+			{view === 'screen' && !online && startingHere && (
+				<StartingScreen
+					name={device.name}
+					hint={hint}
+					elapsedMs={bootElapsedMs}
+				/>
+			)}
+			{view === 'screen' && !online && !booting && (
 				<p className='muted'>
-					{booting
-						? 'The screen appears once the emulator has booted.'
-						: 'The mirror starts when the device is connected.'}
+					The mirror starts when the device is connected.
 				</p>
 			)}
 			{view === 'files' &&
@@ -192,6 +201,28 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 		</section>
 	)
 }
+
+interface StartingScreenProps {
+	name: string
+	hint: string | null
+	elapsedMs: number
+}
+
+const StartingScreen = ({
+	name,
+	hint,
+	elapsedMs,
+}: StartingScreenProps): JSX.Element => (
+	<div className='starting-screen'>
+		<h2>{name}</h2>
+		<p className='starting-status'>
+			Starting…
+			<span className='starting-elapsed'>{elapsedText(elapsedMs)}</span>
+		</p>
+		<div className='starting-bar' aria-hidden='true' />
+		{hint && <p className='muted'>{hint}</p>}
+	</div>
+)
 
 interface StopEmulatorProps {
 	serial: string
