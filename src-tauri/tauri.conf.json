@@ -45,7 +45,8 @@
 		"resources": {
 			"resources/scrcpy-server-v5.0.1": "scrcpy-server-v5.0.1",
 			"../LICENSE": "LICENSE",
-			"../NOTICE": "NOTICE"
+			"../NOTICE": "NOTICE",
+			"../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
 		},
 		"windows": {
 			"nsis": {
