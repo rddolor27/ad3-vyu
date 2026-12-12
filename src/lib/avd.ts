@@ -46,6 +46,15 @@ const PHONE_PROFILE: HardwareProfile = {
 
 export const DEFAULT_PROFILE: HardwareProfile = PHONE_PROFILE
 
+export const CUSTOM_PROFILE: HardwareProfile = {
+	id: 'custom',
+	label: 'Custom',
+	deviceName: 'custom',
+	screen: null,
+	tablet: false,
+	customerScreen: false,
+}
+
 export const HARDWARE_PROFILES: readonly HardwareProfile[] = [
 	PHONE_PROFILE,
 	{
@@ -88,15 +97,11 @@ export const HARDWARE_PROFILES: readonly HardwareProfile[] = [
 		tablet: false,
 		customerScreen: false,
 	},
-	{
-		id: 'custom',
-		label: 'Custom',
-		deviceName: 'custom',
-		screen: null,
-		tablet: false,
-		customerScreen: false,
-	},
+	CUSTOM_PROFILE,
 ]
+
+export const findProfile = (id: string): HardwareProfile =>
+	HARDWARE_PROFILES.find((profile) => profile.id === id) ?? DEFAULT_PROFILE
 
 const ANDROID_VERSIONS: ReadonlyMap<number, string> = new Map([
 	[24, '7.0'],
@@ -137,8 +142,84 @@ export const imageLabel = (
 	image: Pick<SystemImage, 'apiLevel' | 'tagDisplay' | 'abi'> & {
 		apiMinor?: number | null
 	},
+	showAbi = true,
 ): string =>
-	`${versionLabel(image.apiLevel, image.apiMinor)} · ${image.tagDisplay} · ${image.abi}`
+	[
+		versionLabel(image.apiLevel, image.apiMinor),
+		image.tagDisplay,
+		...(showAbi ? [image.abi] : []),
+	].join(' · ')
+
+export const hasMixedAbis = (
+	images: readonly Pick<SystemImage, 'abi'>[],
+): boolean => new Set(images.map(({ abi }) => abi)).size > 1
+
+export const imageTypeLabel = (
+	image: Pick<SystemImage, 'tagDisplay' | 'playStore' | 'abi'>,
+	showAbi: boolean,
+): string => {
+	const parts = [image.tagDisplay]
+	if (image.playStore && !/play/i.test(image.tagDisplay)) {
+		parts.push('Play Store')
+	}
+	if (showAbi) parts.push(image.abi)
+	return parts.join(' · ')
+}
+
+// The local image list carries no minor version; the package id does.
+export const imageApiMinor = ({
+	id,
+}: Pick<SystemImage, 'id'>): number | null => {
+	const minor = /^system-images;android-\d+\.(\d+);/.exec(id)?.[1]
+	return minor === undefined ? null : Number(minor)
+}
+
+export const imageSummary = (image: SystemImage): string =>
+	`${versionLabel(image.apiLevel, imageApiMinor(image))} · ${imageTypeLabel(image, false)}`
+
+export const imageDetail = (image: SystemImage): string =>
+	`${versionLabel(image.apiLevel, imageApiMinor(image))} · ${image.abi}`
+
+export interface ImageVersionGroup {
+	key: string
+	label: string
+	images: SystemImage[]
+}
+
+interface VersionBucket {
+	apiLevel: number
+	apiMinor: number
+	images: SystemImage[]
+}
+
+export const groupImagesByVersion = (
+	images: readonly SystemImage[],
+): ImageVersionGroup[] => {
+	const buckets = new Map<string, VersionBucket>()
+	for (const image of images) {
+		const apiMinor = imageApiMinor(image) ?? 0
+		const key = `${image.apiLevel}.${apiMinor}`
+		const bucket = buckets.get(key)
+		if (bucket) bucket.images.push(image)
+		else {
+			buckets.set(key, {
+				apiLevel: image.apiLevel,
+				apiMinor,
+				images: [image],
+			})
+		}
+	}
+	return [...buckets]
+		.sort(
+			([, a], [, b]) =>
+				b.apiLevel - a.apiLevel || b.apiMinor - a.apiMinor,
+		)
+		.map(([key, bucket]) => ({
+			key,
+			label: versionLabel(bucket.apiLevel, bucket.apiMinor),
+			images: bucket.images,
+		}))
+}
 
 export const avdTitle = ({
 	name,
@@ -152,6 +233,29 @@ export const screenLabel = ({
 	width,
 	height,
 }: Pick<DisplaySize, 'width' | 'height'>): string => `${width}×${height}`
+
+export type PixelSize = Pick<DisplaySize, 'width' | 'height'>
+
+export const sizeText = ({ width, height }: PixelSize): string =>
+	`${width} × ${height}`
+
+export const profileSizeText = ({ screen }: HardwareProfile): string =>
+	screen ? sizeText(screen) : 'Your own size'
+
+export const previewScale = (
+	sizes: readonly PixelSize[],
+	limit: number,
+): number =>
+	limit /
+	Math.max(...sizes.map(({ width, height }) => Math.max(width, height)))
+
+export const scaleSize = (
+	{ width, height }: PixelSize,
+	scale: number,
+): PixelSize => ({
+	width: Math.max(2, Math.round(width * scale)),
+	height: Math.max(2, Math.round(height * scale)),
+})
 
 export const presetKey = ({ width, height, density }: DisplaySize): string =>
 	`${width}x${height}@${density}`

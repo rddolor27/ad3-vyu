@@ -2,11 +2,15 @@ import {
 	type FormEvent,
 	type JSX,
 	type ReactNode,
+	useEffect,
 	useId,
+	useRef,
 	useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
+	CUSTOM_PROFILE,
 	CUSTOMER_PRESETS,
 	DEFAULT_PROFILE,
 	DEFAULT_RAM_GB,
@@ -15,8 +19,11 @@ import {
 	DENSITY_MAX,
 	DENSITY_MIN,
 	deriveAvdName,
-	HARDWARE_PROFILES,
-	imageLabel,
+	findProfile,
+	groupImagesByVersion,
+	hasMixedAbis,
+	imageDetail,
+	imageTypeLabel,
 	NAME_MAX,
 	nameProblem,
 	parseWhole,
@@ -33,11 +40,15 @@ import {
 import { type Avd, createAvd } from '../lib/ipc'
 import { warn } from '../lib/log'
 import type { ImagesLoad } from '../state/system-images'
+import { AvdPreview } from './AvdPreview'
 import { Icon } from './Icon'
+import { ProfilePicker } from './ProfilePicker'
 
 interface CreateAvdFormProps {
 	existingNames: readonly string[]
 	imagesLoad: ImagesLoad
+	active: boolean
+	footer: HTMLElement | null
 	onReloadImages: () => void
 	onDownloadImages: () => void
 	onCancel: () => void
@@ -47,12 +58,15 @@ interface CreateAvdFormProps {
 export const CreateAvdForm = ({
 	existingNames,
 	imagesLoad: load,
+	active,
+	footer,
 	onReloadImages,
 	onDownloadImages,
 	onCancel,
 	onCreated,
 }: CreateAvdFormProps): JSX.Element => {
-	const [profileId, setProfileId] = useState(DEFAULT_PROFILE.id)
+	// Defaults follow the last profile picked; a typed size only moves the tile to Custom.
+	const [baseId, setBaseId] = useState(DEFAULT_PROFILE.id)
 	const [typedName, setTypedName] = useState<string | null>(null)
 	const [imageId, setImageId] = useState<string | null>(null)
 	const [width, setWidth] = useState(String(DEFAULT_SCREEN.width))
@@ -60,6 +74,7 @@ export const CreateAvdForm = ({
 	const [density, setDensity] = useState(String(DEFAULT_SCREEN.density))
 	const [ramGb, setRamGb] = useState(DEFAULT_RAM_GB)
 	const [storageGb, setStorageGb] = useState(DEFAULT_STORAGE_GB)
+	const [advancedOpen, setAdvancedOpen] = useState(false)
 	const [customerChoice, setCustomerChoice] = useState<boolean | null>(null)
 	const [customerKey, setCustomerKey] = useState(
 		presetKey(CUSTOMER_PRESETS[0]),
@@ -67,17 +82,30 @@ export const CreateAvdForm = ({
 	const [startAfter, setStartAfter] = useState(true)
 	const [creating, setCreating] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+	const formId = useId()
+	const advancedId = useId()
+	const errorRef = useRef<HTMLParagraphElement>(null)
 
-	const profile =
-		HARDWARE_PROFILES.find((p) => p.id === profileId) ?? DEFAULT_PROFILE
-	const name =
-		typedName ?? suggestName(profileBaseName(profile), existingNames)
+	useEffect(() => {
+		if (error !== null)
+			errorRef.current?.scrollIntoView({ block: 'nearest' })
+	}, [error])
+
+	const base = findProfile(baseId)
+	const name = typedName ?? suggestName(profileBaseName(base), existingNames)
 	const avdName = deriveAvdName(name)
 	const problem = nameProblem(name, avdName, existingNames)
 
 	const widthValue = parseWhole(width, SCREEN_MIN, SCREEN_MAX)
 	const heightValue = parseWhole(height, SCREEN_MIN, SCREEN_MAX)
 	const densityValue = parseWhole(density, DENSITY_MIN, DENSITY_MAX)
+	const profile =
+		base.screen !== null &&
+		base.screen.width === widthValue &&
+		base.screen.height === heightValue &&
+		base.screen.density === densityValue
+			? base
+			: CUSTOM_PROFILE
 	const screenProblem =
 		widthValue === null || heightValue === null
 			? `Width and height must be whole numbers from ${SCREEN_MIN} to ${SCREEN_MAX}.`
@@ -88,17 +116,19 @@ export const CreateAvdForm = ({
 	const images = load.kind === 'ready' ? load.images : []
 	const image =
 		images.find((i) => i.id === imageId) ??
-		pickDefaultImage(images, profile.tablet)
+		pickDefaultImage(images, base.tablet)
+	const imageGroups = groupImagesByVersion(images)
+	const showAbi = hasMixedAbis(images)
 
-	const customerOn = customerChoice ?? profile.customerScreen
+	const customerOn = customerChoice ?? base.customerScreen
 	const customerSize =
 		CUSTOMER_PRESETS.find((p) => presetKey(p) === customerKey) ??
 		CUSTOMER_PRESETS[0]
 
 	const pickProfile = (id: string): void => {
-		setProfileId(id)
-		const next = HARDWARE_PROFILES.find((p) => p.id === id)
-		if (!next?.screen) return
+		setBaseId(id)
+		const next = findProfile(id)
+		if (!next.screen) return
 		setWidth(String(next.screen.width))
 		setHeight(String(next.screen.height))
 		setDensity(String(next.screen.density))
@@ -153,71 +183,53 @@ export const CreateAvdForm = ({
 		problem === null &&
 		screenProblem === null &&
 		image !== null
+	const blockedReason =
+		problem ??
+		screenProblem ??
+		(image === null
+			? load.kind === 'loading'
+				? 'Looking for system images…'
+				: 'Choose a system image.'
+			: null)
 
 	return (
-		<form className='avd-form' onSubmit={submit}>
-			<Field
-				label='Name'
-				wide
-				note={
-					problem ? (
-						<span className='avd-note err' role='alert'>
-							{problem}
-						</span>
-					) : (
-						<span className='avd-note'>Saved as {avdName}</span>
-					)
-				}
-				control={(id) => (
-					<input
-						id={id}
-						className='avd-input'
-						type='text'
-						value={name}
-						maxLength={NAME_MAX}
-						autoFocus
-						autoComplete='off'
-						spellCheck={false}
-						disabled={creating}
-						aria-invalid={problem !== null}
-						onChange={(e) => setTypedName(e.target.value)}
-					/>
-				)}
-			/>
-			<Field
-				label='Hardware profile'
-				control={(id) => (
-					<select
-						id={id}
-						className='avd-input'
-						value={profile.id}
-						disabled={creating}
-						onChange={(e) => pickProfile(e.target.value)}
-					>
-						{HARDWARE_PROFILES.map((p) => (
-							<option key={p.id} value={p.id}>
-								{p.label}
-							</option>
-						))}
-					</select>
-				)}
-			/>
-			<Field
-				label='System image'
-				note={
-					<>
-						{load.kind === 'failed' && (
-							<span className='avd-note err'>
-								{load.message}{' '}
-								<button
-									type='button'
-									className='link'
-									onClick={onReloadImages}
-								>
-									Try again
-								</button>
+		<div className='avd-create'>
+			<form id={formId} className='avd-form' onSubmit={submit}>
+				<Field
+					label='Name'
+					note={
+						problem ? (
+							<span className='avd-note err' role='alert'>
+								{problem}
 							</span>
-						)}
+						) : (
+							<span className='avd-note'>Saved as {avdName}</span>
+						)
+					}
+					control={(id) => (
+						<input
+							id={id}
+							className='avd-input'
+							type='text'
+							value={name}
+							maxLength={NAME_MAX}
+							autoFocus
+							autoComplete='off'
+							spellCheck={false}
+							disabled={creating}
+							aria-invalid={problem !== null}
+							onChange={(e) => setTypedName(e.target.value)}
+						/>
+					)}
+				/>
+				<ProfilePicker
+					value={profile.id}
+					disabled={creating}
+					onChange={pickProfile}
+				/>
+				<Field
+					label='System image'
+					action={
 						<span className='avd-note'>
 							<button
 								type='button'
@@ -227,193 +239,289 @@ export const CreateAvdForm = ({
 								Download more…
 							</button>
 						</span>
-					</>
-				}
-				control={(id) => (
-					<select
-						id={id}
-						className='avd-input'
-						value={image?.id ?? ''}
-						disabled={creating || image === null}
-						onChange={(e) => setImageId(e.target.value)}
-					>
-						{image === null && (
-							<option value=''>
-								{load.kind === 'loading'
-									? 'Looking for system images…'
-									: 'No system image available'}
-							</option>
-						)}
-						{images.map((i) => (
-							<option
-								key={i.id}
-								value={i.id}
-								title={i.description ?? i.id}
-							>
-								{imageLabel(i)}
-							</option>
-						))}
-					</select>
-				)}
-			/>
-			<div className='avd-field wide' role='group' aria-label='Screen'>
-				<span className='avd-field-label'>Screen</span>
-				<div className='avd-inline'>
-					<input
-						className='avd-input avd-number'
-						type='text'
-						inputMode='numeric'
-						aria-label='Width in pixels'
-						aria-invalid={widthValue === null}
-						value={width}
-						disabled={creating}
-						onChange={(e) => setWidth(e.target.value)}
-					/>
-					<span className='avd-unit'>×</span>
-					<input
-						className='avd-input avd-number'
-						type='text'
-						inputMode='numeric'
-						aria-label='Height in pixels'
-						aria-invalid={heightValue === null}
-						value={height}
-						disabled={creating}
-						onChange={(e) => setHeight(e.target.value)}
-					/>
-					<span className='avd-unit'>px at</span>
-					<input
-						className='avd-input avd-number'
-						type='text'
-						inputMode='numeric'
-						aria-label='Density in dpi'
-						aria-invalid={densityValue === null}
-						value={density}
-						disabled={creating}
-						onChange={(e) => setDensity(e.target.value)}
-					/>
-					<span className='avd-unit'>dpi</span>
-				</div>
-				{screenProblem && (
-					<span className='avd-note err' role='alert'>
-						{screenProblem}
-					</span>
-				)}
-			</div>
-			<Field
-				label='Memory'
-				control={(id) => (
-					<select
-						id={id}
-						className='avd-input'
-						value={ramGb}
-						disabled={creating}
-						onChange={(e) => setRamGb(Number(e.target.value))}
-					>
-						{RAM_OPTIONS_GB.map((gb) => (
-							<option key={gb} value={gb}>
-								{gb} GB
-							</option>
-						))}
-					</select>
-				)}
-			/>
-			<Field
-				label='Storage'
-				control={(id) => (
-					<select
-						id={id}
-						className='avd-input'
-						value={storageGb}
-						disabled={creating}
-						onChange={(e) => setStorageGb(Number(e.target.value))}
-					>
-						{STORAGE_OPTIONS_GB.map((gb) => (
-							<option key={gb} value={gb}>
-								{gb} GB
-							</option>
-						))}
-					</select>
-				)}
-			/>
-			<div className='avd-field wide'>
-				<div className='avd-inline'>
-					<label className='avd-check'>
-						<input
-							type='checkbox'
-							checked={customerOn}
-							disabled={creating}
-							onChange={(e) =>
-								setCustomerChoice(e.target.checked)
-							}
-						/>
-						Customer screen (second display)
-					</label>
-					{customerOn && (
+					}
+					note={
+						<>
+							{load.kind === 'failed' && (
+								<span className='avd-note err'>
+									{load.message}{' '}
+									<button
+										type='button'
+										className='link'
+										onClick={onReloadImages}
+									>
+										Try again
+									</button>
+								</span>
+							)}
+							{image && (
+								<span className='avd-note'>
+									{imageDetail(image)}
+								</span>
+							)}
+						</>
+					}
+					control={(id) => (
 						<select
-							className='avd-input avd-preset'
-							aria-label='Customer screen size'
-							value={presetKey(customerSize)}
-							disabled={creating}
-							onChange={(e) => setCustomerKey(e.target.value)}
+							id={id}
+							className='avd-input'
+							value={image?.id ?? ''}
+							disabled={creating || image === null}
+							onChange={(e) => setImageId(e.target.value)}
 						>
-							{CUSTOMER_PRESETS.map((p) => (
-								<option key={presetKey(p)} value={presetKey(p)}>
-									{screenLabel(p)} at {p.density} dpi
+							{image === null && (
+								<option value=''>
+									{load.kind === 'loading'
+										? 'Looking for system images…'
+										: 'No system image available'}
 								</option>
+							)}
+							{imageGroups.map((group) => (
+								<optgroup key={group.key} label={group.label}>
+									{group.images.map((i) => (
+										<option
+											key={i.id}
+											value={i.id}
+											title={i.description ?? i.id}
+										>
+											{imageTypeLabel(i, showAbi)}
+										</option>
+									))}
+								</optgroup>
 							))}
 						</select>
 					)}
-				</div>
-				<span className='avd-note'>
-					ad3.vyu shows it next to the main screen, like a real
-					customer display.
-				</span>
-			</div>
-			<label className='avd-check wide'>
-				<input
-					type='checkbox'
-					checked={startAfter}
-					disabled={creating}
-					onChange={(e) => setStartAfter(e.target.checked)}
 				/>
-				Start after creating
-			</label>
-			{error && (
-				<p className='avd-error wide' role='alert'>
-					{error}
-				</p>
-			)}
-			<div className='avd-form-actions wide'>
-				<button type='button' onClick={onCancel} disabled={creating}>
-					Cancel
-				</button>
-				<button type='submit' className='primary' disabled={!canCreate}>
-					{creating ? 'Creating…' : 'Create'}
-				</button>
-			</div>
-		</form>
+				<div className='avd-field' role='group' aria-label='Screen'>
+					<span className='avd-field-label'>Screen</span>
+					<div className='avd-inline'>
+						<input
+							className='avd-input avd-number'
+							type='text'
+							inputMode='numeric'
+							aria-label='Width in pixels'
+							aria-invalid={widthValue === null}
+							value={width}
+							disabled={creating}
+							onChange={(e) => setWidth(e.target.value)}
+						/>
+						<span className='avd-unit'>×</span>
+						<input
+							className='avd-input avd-number'
+							type='text'
+							inputMode='numeric'
+							aria-label='Height in pixels'
+							aria-invalid={heightValue === null}
+							value={height}
+							disabled={creating}
+							onChange={(e) => setHeight(e.target.value)}
+						/>
+						<span className='avd-unit'>px at</span>
+						<input
+							className='avd-input avd-number'
+							type='text'
+							inputMode='numeric'
+							aria-label='Density in dpi'
+							aria-invalid={densityValue === null}
+							value={density}
+							disabled={creating}
+							onChange={(e) => setDensity(e.target.value)}
+						/>
+						<span className='avd-unit'>dpi</span>
+					</div>
+					{screenProblem && (
+						<span className='avd-note err' role='alert'>
+							{screenProblem}
+						</span>
+					)}
+				</div>
+				<div className='avd-field'>
+					<div className='avd-inline'>
+						<label className='avd-check'>
+							<input
+								type='checkbox'
+								checked={customerOn}
+								disabled={creating}
+								onChange={(e) =>
+									setCustomerChoice(e.target.checked)
+								}
+							/>
+							Customer screen (second display)
+						</label>
+						{customerOn && (
+							<select
+								className='avd-input avd-preset'
+								aria-label='Customer screen size'
+								value={presetKey(customerSize)}
+								disabled={creating}
+								onChange={(e) => setCustomerKey(e.target.value)}
+							>
+								{CUSTOMER_PRESETS.map((p) => (
+									<option
+										key={presetKey(p)}
+										value={presetKey(p)}
+									>
+										{screenLabel(p)} at {p.density} dpi
+									</option>
+								))}
+							</select>
+						)}
+					</div>
+					<span className='avd-note'>
+						ad3.vyu shows it next to the main screen, like a real
+						customer display.
+					</span>
+				</div>
+				<div className='avd-advanced'>
+					<div className='avd-advanced-head'>
+						<button
+							type='button'
+							className='quiet disclosure'
+							aria-expanded={advancedOpen}
+							aria-controls={advancedId}
+							onClick={() => setAdvancedOpen(!advancedOpen)}
+						>
+							<Icon name='chevronRight' />
+							Advanced
+						</button>
+						{!advancedOpen && (
+							<span className='avd-note'>
+								{ramGb} GB memory · {storageGb} GB storage
+							</span>
+						)}
+					</div>
+					<div
+						id={advancedId}
+						className='avd-advanced-body'
+						hidden={!advancedOpen}
+					>
+						<Field
+							label='Memory'
+							control={(id) => (
+								<select
+									id={id}
+									className='avd-input'
+									value={ramGb}
+									disabled={creating}
+									onChange={(e) =>
+										setRamGb(Number(e.target.value))
+									}
+								>
+									{RAM_OPTIONS_GB.map((gb) => (
+										<option key={gb} value={gb}>
+											{gb} GB
+										</option>
+									))}
+								</select>
+							)}
+						/>
+						<Field
+							label='Storage'
+							control={(id) => (
+								<select
+									id={id}
+									className='avd-input'
+									value={storageGb}
+									disabled={creating}
+									onChange={(e) =>
+										setStorageGb(Number(e.target.value))
+									}
+								>
+									{STORAGE_OPTIONS_GB.map((gb) => (
+										<option key={gb} value={gb}>
+											{gb} GB
+										</option>
+									))}
+								</select>
+							)}
+						/>
+					</div>
+				</div>
+				{error && (
+					<p className='avd-error' role='alert' ref={errorRef}>
+						{error}
+					</p>
+				)}
+			</form>
+			<AvdPreview
+				screen={
+					widthValue !== null && heightValue !== null
+						? { width: widthValue, height: heightValue }
+						: null
+				}
+				density={densityValue}
+				customer={customerOn ? customerSize : null}
+				image={image}
+				ramGb={ramGb}
+				storageGb={storageGb}
+			/>
+			{active &&
+				footer &&
+				createPortal(
+					<>
+						<label className='avd-check'>
+							<input
+								type='checkbox'
+								checked={startAfter}
+								disabled={creating}
+								onChange={(e) =>
+									setStartAfter(e.target.checked)
+								}
+							/>
+							Start after creating
+						</label>
+						{blockedReason !== null && !creating && (
+							<span
+								className='emulator-footer-reason'
+								title={blockedReason}
+							>
+								{blockedReason}
+							</span>
+						)}
+						<button
+							type='button'
+							onClick={onCancel}
+							disabled={creating}
+						>
+							Cancel
+						</button>
+						<button
+							type='submit'
+							form={formId}
+							className='primary filled'
+							disabled={!canCreate}
+						>
+							{creating ? 'Creating…' : 'Create'}
+						</button>
+					</>,
+					footer,
+				)}
+		</div>
 	)
 }
 
 interface FieldProps {
 	label: string
-	wide?: boolean
+	action?: ReactNode
 	note?: ReactNode
 	control: (id: string) => JSX.Element
 }
 
 const Field = ({
 	label,
-	wide = false,
+	action = null,
 	note = null,
 	control,
 }: FieldProps): JSX.Element => {
 	const id = useId()
 	return (
-		<div className={wide ? 'avd-field wide' : 'avd-field'}>
-			<label className='avd-field-label' htmlFor={id}>
-				{label}
-			</label>
+		<div className='avd-field'>
+			<div className='avd-field-head'>
+				<label className='avd-field-label' htmlFor={id}>
+					{label}
+				</label>
+				{action}
+			</div>
 			{control(id)}
 			{note}
 		</div>

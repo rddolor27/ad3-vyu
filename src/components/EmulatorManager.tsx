@@ -187,6 +187,8 @@ const EmulatorDialog = ({
 										(avd) => avd.name,
 									)}
 									imagesLoad={imagesLoad}
+									active={view === 'create'}
+									footer={footer}
 									onReloadImages={reloadImages}
 									onDownloadImages={showImages}
 									onCancel={() => setView('list')}
