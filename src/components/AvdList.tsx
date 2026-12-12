@@ -48,6 +48,24 @@ export const AvdList = ({
 	</ul>
 )
 
+interface AvdEmptyProps {
+	onCreate: () => void
+}
+
+export const AvdEmpty = ({ onCreate }: AvdEmptyProps): JSX.Element => (
+	<div className='avd-empty'>
+		<strong>No emulators yet</strong>
+		<p className='muted'>
+			An emulator is a virtual Android device. It opens as a tab next to
+			your USB devices, so you can test without carrying hardware.
+		</p>
+		<button type='button' className='primary filled' onClick={onCreate}>
+			<Icon name='plus' />
+			Create emulator
+		</button>
+	</div>
+)
+
 interface AvdRowProps {
 	avd: Avd
 	busy: AvdBusy | null

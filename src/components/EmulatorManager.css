@@ -380,16 +380,31 @@
 
 .avd-empty {
 	display: grid;
-	justify-items: start;
-	gap: 6px;
-	padding: 16px;
+	justify-items: center;
+	gap: 8px;
+	padding: 32px 16px;
 	border: 1px dashed var(--border);
 	border-radius: 8px;
+	text-align: center;
+}
+
+.avd-empty strong {
+	font-size: 14px;
 }
 
 .avd-empty p {
-	max-width: 60ch;
+	max-width: 52ch;
 	margin: 0;
+}
+
+.emulator-dialog .avd-empty button {
+	padding: 5px 14px;
+}
+
+.avd-empty .avd-form-actions {
+	flex-wrap: wrap;
+	justify-content: center;
+	margin-top: 4px;
 }
 
 .avd-create {

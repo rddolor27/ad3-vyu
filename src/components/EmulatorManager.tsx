@@ -10,7 +10,7 @@ import { useModal } from '../state/modal'
 import { useSystemImageInstall } from '../state/system-image-install'
 import { useSystemImages } from '../state/system-images'
 import { useToast } from '../state/toast'
-import { AvdList } from './AvdList'
+import { AvdEmpty, AvdList } from './AvdList'
 import { CreateAvdForm } from './CreateAvdForm'
 import { EmulatorToast } from './EmulatorToast'
 import { Icon } from './Icon'
@@ -215,13 +215,9 @@ const EmulatorDialog = ({
 									</p>
 								)}
 								{avds?.length === 0 && (
-									<div className='avd-empty'>
-										<strong>No emulators yet</strong>
-										<p className='muted'>
-											Create one with the profile and
-											system image you need.
-										</p>
-									</div>
+									<AvdEmpty
+										onCreate={() => setView('create')}
+									/>
 								)}
 								{avds && avds.length > 0 && (
 									<AvdList
