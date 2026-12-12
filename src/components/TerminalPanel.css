@@ -23,8 +23,7 @@
 	background: var(--panel-raised);
 }
 
-:is(.terminal-controls, .terminal-actions, .terminal-exit, .terminal-empty)
-	button,
+:is(.terminal-controls, .terminal-actions, .terminal-empty) button,
 .terminal-shell {
 	height: var(--terminal-control);
 	padding: 0 10px;
@@ -34,18 +33,17 @@
 	white-space: nowrap;
 }
 
-:is(.terminal-actions, .terminal-exit, .terminal-empty) button {
+:is(.terminal-actions, .terminal-empty) button {
 	background: var(--panel-raised);
 }
 
-:is(.terminal-controls, .terminal-actions, .terminal-exit, .terminal-empty)
+:is(.terminal-controls, .terminal-actions, .terminal-empty)
 	button:hover:not(:disabled),
 .terminal-shell:hover {
 	border-color: var(--accent);
 }
 
-:is(.terminal-controls, .terminal-actions, .terminal-exit, .terminal-empty)
-	button:disabled {
+:is(.terminal-controls, .terminal-actions, .terminal-empty) button:disabled {
 	opacity: 0.45;
 	cursor: default;
 }
@@ -231,65 +229,6 @@
 	flex: 1;
 	min-height: 0;
 	background: var(--bg);
-}
-
-.terminal-view {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	flex-direction: column;
-}
-
-.terminal-view[hidden] {
-	display: none;
-}
-
-.terminal-stage {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-}
-
-.terminal-host {
-	position: absolute;
-	inset: 8px 0 4px 12px;
-	overflow: hidden;
-}
-
-.terminal-panel
-	.terminal-view
-	.terminal-host
-	.xterm-scrollable-element
-	> .scrollbar
-	> .slider {
-	border: 3px solid transparent;
-	border-radius: 7px;
-	background-clip: padding-box;
-}
-
-.terminal-exit {
-	display: flex;
-	flex: none;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	padding: 5px 12px;
-	border-top: 1px solid var(--border);
-	background: var(--panel);
-}
-
-.terminal-exit.failed {
-	border-top-color: var(--bad);
-}
-
-.terminal-exit button {
-	border-color: var(--accent);
-	color: var(--accent);
-}
-
-.terminal-exit-hint {
-	color: var(--muted);
-	font-size: 12px;
 }
 
 .terminal-empty {

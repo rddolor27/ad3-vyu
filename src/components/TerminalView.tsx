@@ -1,4 +1,5 @@
 import '@xterm/xterm/css/xterm.css'
+import './TerminalView.css'
 
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { FitAddon } from '@xterm/addon-fit'
