@@ -1,6 +1,6 @@
 [package]
 name = "ad3-vyu"
-version = "0.0.1"
+version = "0.0.2"
 description = "Live view for agent and QA testing: multi-device Android screen mirror + logcat viewer"
 authors = ["rddolor27"]
 license = "Apache-2.0"
