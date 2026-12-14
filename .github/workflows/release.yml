@@ -86,6 +86,7 @@ jobs:
 
                       The builds are not code-signed. Windows SmartScreen may ask you to confirm: choose More info, then Run anyway. If macOS won't open the app, run `xattr -dr com.apple.quarantine /Applications/ad3-vyu.app` once.
                   releaseDraft: true
+                  prerelease: ${{ startsWith(github.ref_name, 'v0.') || contains(github.ref_name, '-') }}
                   args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
             - uses: actions/upload-artifact@v4
               with:
