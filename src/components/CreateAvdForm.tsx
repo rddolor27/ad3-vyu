@@ -368,7 +368,7 @@ export const CreateAvdForm = ({
 						)}
 					</div>
 					<span className='avd-note'>
-						ad3.vyu shows it next to the main screen, like a real
+						ad3-vyu shows it next to the main screen, like a real
 						customer display.
 					</span>
 				</div>

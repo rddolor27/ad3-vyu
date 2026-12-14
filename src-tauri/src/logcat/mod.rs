@@ -36,7 +36,7 @@ const UID_REFRESH: Duration = Duration::from_secs(60);
 const UID_RETRY: Duration = Duration::from_secs(5);
 const UID_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TAIL: usize = 1024;
-const MARKER_TAG: &str = "ad3.vyu";
+const MARKER_TAG: &str = "ad3-vyu";
 const MARKER_LEVEL: u8 = 4;
 
 #[derive(Debug, Error)]

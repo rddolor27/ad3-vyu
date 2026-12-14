@@ -211,7 +211,7 @@ export const TestsPanel = ({
 						</button>
 					</div>
 					<p className='muted'>
-						ad3.vyu looks for maestro.bat on PATH and in
+						ad3-vyu looks for maestro.bat on PATH and in
 						.maestro\bin in your user folder.
 					</p>
 					<button onClick={() => setChecks((n) => n + 1)}>
@@ -364,7 +364,7 @@ export const TestsPanel = ({
 						/>
 						<span className='tests-hint'>
 							One KEY=value per line, used in flows as ${'{KEY}'}.
-							Kept until ad3.vyu closes, never saved.
+							Kept until ad3-vyu closes, never saved.
 						</span>
 					</label>
 				</div>

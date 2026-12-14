@@ -305,9 +305,9 @@ const main = () => {
 	const npmEntries = npm.map(describe)
 
 	const parts = [
-		section('ad3.vyu third-party notices'),
+		section('ad3-vyu third-party notices'),
 		wrap(
-			`ad3.vyu ${app.version} is licensed under the Apache License 2.0 (see LICENSE). It is built from, and ships, the third-party software listed below. Each component keeps its own license; the license texts are at the end of this file, numbered [1], [2] and so on.`,
+			`ad3-vyu ${app.version} is licensed under the Apache License 2.0 (see LICENSE). It is built from, and ships, the third-party software listed below. Each component keeps its own license; the license texts are at the end of this file, numbered [1], [2] and so on.`,
 			'',
 		),
 		wrap(
@@ -329,7 +329,7 @@ const main = () => {
 		parts.push(
 			section('5. Source code of the MPL-2.0 components'),
 			wrap(
-				'ad3.vyu uses these Mozilla Public License 2.0 components unmodified. Their source code is available at the addresses below.',
+				'ad3-vyu uses these Mozilla Public License 2.0 components unmodified. Their source code is available at the addresses below.',
 				'',
 			),
 			mpl

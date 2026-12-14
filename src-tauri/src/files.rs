@@ -1275,7 +1275,7 @@ pub async fn delete_path(
 
 #[tauri::command]
 pub fn reveal_file(app: AppHandle, path: String) -> Result<(), FilesError> {
-    let refused = || FilesError::Refused("only files ad3.vyu saved or opened can be shown".into());
+    let refused = || FilesError::Refused("only files ad3-vyu saved or opened can be shown".into());
     if path
         .chars()
         .any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '?' | '*'))

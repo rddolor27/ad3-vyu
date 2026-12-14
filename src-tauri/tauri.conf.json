@@ -1,6 +1,6 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"productName": "ad3.vyu",
+	"productName": "ad3-vyu",
 	"version": "0.0.1",
 	"identifier": "io.github.rddolor27.ad3-vyu",
 	"build": {
@@ -13,7 +13,7 @@
 		"windows": [
 			{
 				"label": "main",
-				"title": "ad3.vyu",
+				"title": "ad3-vyu",
 				"width": 1440,
 				"height": 900,
 				"minWidth": 960,

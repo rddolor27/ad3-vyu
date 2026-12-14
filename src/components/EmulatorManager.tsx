@@ -239,7 +239,7 @@ const EmulatorDialog = ({
 								<p className='emulator-foot muted'>
 									Emulators boot without a window (host GPU)
 									and show up as a tab like a device. Closing
-									ad3.vyu stops the emulators it started.
+									ad3-vyu stops the emulators it started.
 								</p>
 							</>
 						)}
