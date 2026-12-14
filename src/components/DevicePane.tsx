@@ -176,6 +176,15 @@ export const DevicePane = ({ device }: DevicePaneProps): JSX.Element => {
 				</div>
 			</header>
 			{hint && !startingHere && <p className={`hint ${tone}`}>{hint}</p>}
+			{device.tethering && (
+				<p className='hint wait'>
+					USB tethering is on, so this PC may be getting its internet
+					through this device. Airplane mode or turning off its Wi-Fi
+					then takes this PC and its emulators offline too. adb
+					doesn't need tethering: turn it off on the device under
+					Hotspot & tethering.
+				</p>
+			)}
 			{online && (
 				<ScreenLayout
 					serial={device.serial}

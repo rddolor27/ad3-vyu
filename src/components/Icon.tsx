@@ -185,6 +185,19 @@ const GLYPHS = {
 		</>
 	),
 	linkArrow: <path d='M4 12 12 4M6 4h6v6' />,
+	warning: (
+		<>
+			<path d='M8 2.5 14 13H2z' />
+			<path d='M8 6.5v3' />
+			<circle
+				cx='8'
+				cy='11.3'
+				r='0.8'
+				fill='currentColor'
+				stroke='none'
+			/>
+		</>
+	),
 } satisfies Record<string, JSX.Element>
 
 export type IconName = keyof typeof GLYPHS

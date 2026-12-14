@@ -1,7 +1,12 @@
 import { type JSX, useRef, useState } from 'react'
 
 import { stateLabel, stateTone } from '../lib/device-state'
-import { type DeviceView, isWireless, shortSerial } from '../lib/ipc'
+import {
+	type DeviceView,
+	isWireless,
+	shortSerial,
+	TETHERING_NOTE,
+} from '../lib/ipc'
 import { Icon } from './Icon'
 import { WirelessMenu } from './WirelessMenu'
 
@@ -104,6 +109,14 @@ export const DeviceTabs = ({
 									title='Connected over Wi-Fi'
 								>
 									<Icon name='wifi' size={13} />
+								</span>
+							)}
+							{device.tethering && (
+								<span
+									className='tab-tether'
+									title={TETHERING_NOTE}
+								>
+									<Icon name='warning' size={13} />
 								</span>
 							)}
 							<span className='tab-name'>{device.name}</span>

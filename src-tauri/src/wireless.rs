@@ -619,7 +619,7 @@ fn is_address(serial: &str) -> bool {
     split_port(serial).is_some()
 }
 
-fn is_wireless(serial: &str) -> bool {
+pub(crate) fn is_wireless(serial: &str) -> bool {
     is_address(serial) || serial.ends_with(TLS_SUFFIX) || serial.ends_with(LEGACY_SUFFIX)
 }
 

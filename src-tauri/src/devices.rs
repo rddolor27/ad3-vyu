@@ -6,15 +6,18 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::adb::{AdbError, AdbServer, DeviceInfo, DeviceState};
+use crate::adb::{self, AdbError, AdbServer, DeviceInfo, DeviceSel, DeviceState};
 use crate::config::ConfigStore;
-use crate::{avd, emulator};
+use crate::{avd, emulator, wireless};
 
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 const GONE_GRACE: Duration = Duration::from_secs(30);
 const BACKOFF_MIN: Duration = Duration::from_millis(250);
 const BACKOFF_MAX: Duration = Duration::from_secs(5);
 const PRUNE_EVERY: Duration = Duration::from_secs(1);
+// Rechecked because the tether's address can come up after adb reconnects.
+const TETHER_EVERY: Duration = Duration::from_secs(15);
+const TETHER_PROBE: &str = "getprop sys.usb.state; ip -o -4 addr show";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +31,7 @@ pub struct DeviceView {
     pub device: Option<String>,
     pub transport_id: u64,
     pub gone: bool,
+    pub tethering: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -52,6 +56,8 @@ struct Entry {
     conn: u64,
     avd: Option<String>,
     lookup: Lookup,
+    tether: Lookup,
+    tethering: bool,
 }
 
 impl Entry {
@@ -63,6 +69,7 @@ impl Entry {
             Lookup::Wanted
         };
         self.avd = avd;
+        self.tether = Lookup::Wanted;
     }
 }
 
@@ -106,6 +113,8 @@ impl Registry {
                         conn: 0,
                         avd: None,
                         lookup: Lookup::Wanted,
+                        tether: Lookup::Wanted,
+                        tethering: false,
                         info,
                     };
                     entry.connect(self.next_conn, self.launched.remove(&entry.info.serial));
@@ -172,6 +181,49 @@ impl Registry {
         false
     }
 
+    fn take_tether_probes(&mut self) -> Vec<(String, u64)> {
+        self.entries
+            .iter_mut()
+            .filter(|(serial, entry)| {
+                entry.tether == Lookup::Wanted
+                    && entry.gone_since.is_none()
+                    && entry.info.state == DeviceState::Device
+                    && is_usb(serial)
+            })
+            .map(|(serial, entry)| {
+                entry.tether = Lookup::Running;
+                (serial.clone(), entry.conn)
+            })
+            .collect()
+    }
+
+    fn recheck_tethering(&mut self) {
+        for entry in self.entries.values_mut() {
+            if entry.tether == Lookup::Done {
+                entry.tether = Lookup::Wanted;
+            }
+        }
+    }
+
+    fn set_tethering(&mut self, serial: &str, conn: u64, tethering: Option<bool>) -> bool {
+        let Some(entry) = self
+            .entries
+            .get_mut(serial)
+            .filter(|entry| entry.conn == conn && entry.tether == Lookup::Running)
+        else {
+            return false;
+        };
+        entry.tether = Lookup::Done;
+        match tethering {
+            Some(tethering) if tethering != entry.tethering => {
+                tracing::info!(serial, tethering, "USB tethering changed");
+                entry.tethering = tethering;
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn mark_all_gone(&mut self, now: Instant) -> bool {
         let mut changed = false;
         for entry in self.entries.values_mut().filter(|e| e.gone_since.is_none()) {
@@ -216,6 +268,9 @@ impl Registry {
                     device: e.info.device.clone(),
                     transport_id: e.info.transport_id,
                     gone: e.gone_since.is_some(),
+                    tethering: e.tethering
+                        && e.gone_since.is_none()
+                        && e.info.state == DeviceState::Device,
                 }
             })
             .collect()
@@ -264,7 +319,10 @@ impl DeviceHub {
 
     // Spawned so a slow adb shell never stalls the device tracker.
     fn start_lookups(self: &Arc<Self>) {
-        let wanted = lock(&self.registry).take_lookups();
+        let (wanted, tethers) = {
+            let mut registry = lock(&self.registry);
+            (registry.take_lookups(), registry.take_tether_probes())
+        };
         for (serial, conn) in wanted {
             let hub = Arc::clone(self);
             tauri::async_runtime::spawn(async move {
@@ -272,6 +330,18 @@ impl DeviceHub {
                 hub.update(|registry| registry.set_avd(&serial, conn, label));
             });
         }
+        for (serial, conn) in tethers {
+            let hub = Arc::clone(self);
+            tauri::async_runtime::spawn(async move {
+                let tethering = probe_tethering(&serial).await;
+                hub.update(|registry| registry.set_tethering(&serial, conn, tethering));
+            });
+        }
+    }
+
+    fn recheck_tethering(self: &Arc<Self>) {
+        lock(&self.registry).recheck_tethering();
+        self.start_lookups();
     }
 
     pub async fn name_emulator(self: &Arc<Self>, serial: &str, avd_name: &str) {
@@ -333,6 +403,15 @@ pub fn start(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
             backoff = (backoff * 2).min(BACKOFF_MAX);
         }
     });
+    let tether_hub = Arc::clone(&hub);
+    tauri::async_runtime::spawn(async move {
+        let mut tick = tokio::time::interval(TETHER_EVERY);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            tether_hub.recheck_tethering();
+        }
+    });
     tauri::async_runtime::spawn(async move {
         let mut tick = tokio::time::interval(PRUNE_EVERY);
         loop {
@@ -340,6 +419,50 @@ pub fn start(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
             hub.update(|r| r.prune(Instant::now()));
         }
     });
+}
+
+// USB tethering runs over the same cable, so only a USB device can be this PC's network link.
+fn is_usb(serial: &str) -> bool {
+    !serial.starts_with("emulator-") && !wireless::is_wireless(serial)
+}
+
+async fn probe_tethering(serial: &str) -> Option<bool> {
+    let server = AdbServer::default();
+    let sel = DeviceSel::Serial(serial.to_owned());
+    match tokio::time::timeout(LOOKUP_TIMEOUT, adb::shell(&server, &sel, TETHER_PROBE)).await {
+        Ok(Ok(out)) => Some(tethering_from(&String::from_utf8_lossy(&out.stdout))),
+        Ok(Err(e)) => {
+            tracing::debug!(serial, "tethering check failed: {e}");
+            None
+        }
+        Err(_) => {
+            tracing::debug!(serial, "tethering check timed out");
+            None
+        }
+    }
+}
+
+// First line: the USB functions (`rndis,adb`). Then `ip -o` lines: `3: rndis0    inet 192.168.42.129/24 ...`.
+fn tethering_from(out: &str) -> bool {
+    let mut lines = out.lines();
+    let functions = lines.next().unwrap_or_default();
+    if functions
+        .split(',')
+        .any(|f| f.trim().starts_with("rndis") || f.trim().starts_with("ncm"))
+    {
+        return true;
+    }
+    lines.any(|line| {
+        let mut tokens = line.split_whitespace();
+        let (Some(_), Some(name), Some("inet")) = (tokens.next(), tokens.next(), tokens.next())
+        else {
+            return false;
+        };
+        let name = name.split('@').next().unwrap_or(name);
+        ["rndis", "ncm", "usb"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+    })
 }
 
 async fn lookup_avd(serial: &str) -> Option<String> {

@@ -6,7 +6,7 @@ import {
 	useState,
 } from 'react'
 
-import type { DeviceView } from '../lib/ipc'
+import { type DeviceView, TETHERING_NOTE } from '../lib/ipc'
 import { useHiddenDevices } from '../state/hidden-devices'
 import { useMaestroDriving } from '../state/test-runs'
 import { CustomerScreens, useCustomerDisplaysOf } from './CustomerScreens'
@@ -482,6 +482,18 @@ export const DeviceGrid = ({
 											{device.name}
 										</button>
 										<DrivingMark serial={device.serial} />
+										{device.tethering && (
+											<span
+												className='tile-tether'
+												title={TETHERING_NOTE}
+											>
+												<Icon
+													name='warning'
+													size={13}
+												/>
+												Tethering
+											</span>
+										)}
 										<IconButton
 											icon='eyeOff'
 											label={`Hide ${device.name}`}

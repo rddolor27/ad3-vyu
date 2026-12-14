@@ -31,7 +31,11 @@ export interface DeviceView {
 	device: string | null
 	transportId: number
 	gone: boolean
+	tethering: boolean
 }
+
+export const TETHERING_NOTE =
+	'USB tethering is on: this PC may be online through this device'
 
 export interface AdbStatus {
 	connected: boolean

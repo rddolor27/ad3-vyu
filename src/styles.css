@@ -100,6 +100,11 @@ input {
 	font-size: 12px;
 }
 
+.tab-tether {
+	display: flex;
+	color: var(--wait);
+}
+
 .tab-rename {
 	align-self: center;
 	width: 180px;
@@ -496,7 +501,8 @@ input {
 	color: var(--muted);
 }
 
-.tile-driving {
+.tile-driving,
+.tile-tether {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
