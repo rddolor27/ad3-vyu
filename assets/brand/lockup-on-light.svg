@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 16 488 117">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 16 494 117">
 	<g transform="translate(0 18) scale(0.1875)">
 		<rect width="512" height="512" rx="112" fill="#111317" />
 		<rect x="104" y="104" width="304" height="304" rx="56" fill="none" stroke="#f2f4f7" stroke-width="26" />
@@ -16,10 +16,10 @@
 			<path d="M46 76A20 24 0 0 0 6 76A20 24 0 0 0 46 76M46 52V100" />
 			<path d="M107 76A20 24 0 0 0 67 76A20 24 0 0 0 107 76M107 31V100" />
 			<path d="M130.14 39A16 16 0 1 1 144 63A18.5 18.5 0 1 1 127.98 90.75" />
-			<path d="M200 52L219 100L238 52" />
-			<path d="M255 52L274 100M293 52L264.5 124" />
-			<path d="M312 52V76A20 24 0 0 0 352 76M352 52V100" />
+			<path d="M206 52L225 100L244 52" />
+			<path d="M261 52L280 100M299 52L270.5 124" />
+			<path d="M318 52V76A20 24 0 0 0 358 76M358 52V100" />
 		</g>
-		<rect x="172" y="89.25" width="17.5" height="17.5" rx="4.5" fill="#4c8dff" />
+		<rect x="173.5" y="69.25" width="24" height="13.5" rx="4.5" fill="#4c8dff" />
 	</g>
 </svg>
