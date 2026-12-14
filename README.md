@@ -40,7 +40,7 @@ Built with Tauri 2 (Rust and React/TypeScript). It talks to the adb server that 
 
 1. Install the Android SDK platform-tools (they come with Android Studio). ad3-vyu uses the SDK's adb and never ships its own. It finds the SDK through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `%LOCALAPPDATA%\Android\Sdk`.
 2. Download the installer (`ad3-vyu_<version>_x64-setup.exe`) from the [Releases](https://github.com/rddolor27/ad3-vyu/releases) page and run it. The installer is not code-signed, so Windows SmartScreen may ask you to confirm.
-3. Turn on USB debugging on the device, connect it over USB and accept the debugging prompt.
+3. Turn on USB debugging on the device, connect it over USB and accept the debugging prompt. Leave USB tethering off: adb doesn't need it, and with it on Windows can send the PC's internet through the device, so airplane mode on the device takes the PC and its emulators offline too. ad3-vyu marks a tethering device with a warning.
 
 Requires Windows 10 or 11 with the WebView2 Runtime (part of Windows 11; the installer downloads it on Windows 10 if it is missing).
 
