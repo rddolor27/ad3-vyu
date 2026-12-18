@@ -49,7 +49,7 @@
 .explorer .path-input {
 	flex: 1;
 	min-width: 240px;
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 13px;
 	background: var(--bg);
 }
@@ -245,7 +245,7 @@
 .tree-cell.date,
 .tree-cell.size {
 	color: var(--muted);
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 12px;
 }
 

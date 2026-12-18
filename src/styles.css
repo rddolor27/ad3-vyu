@@ -91,7 +91,7 @@ input {
 
 .tab-serial {
 	color: var(--muted);
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 11px;
 }
 
@@ -215,7 +215,7 @@ input {
 
 .details dd {
 	margin: 0;
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 13px;
 	overflow-wrap: anywhere;
 }
@@ -1299,7 +1299,7 @@ button {
 }
 
 code {
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 12px;
 }
 

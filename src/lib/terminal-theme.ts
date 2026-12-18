@@ -1,7 +1,7 @@
 import type { ITheme } from '@xterm/xterm'
 
 export const TERMINAL_FONT =
-	'"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace'
+	'"Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Courier New", monospace'
 
 export const TERMINAL_THEME: ITheme = {
 	background: '#111317',

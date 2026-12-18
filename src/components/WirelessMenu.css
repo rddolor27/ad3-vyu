@@ -181,7 +181,7 @@
 	border-radius: 5px;
 	outline: none;
 	background: var(--bg);
-	font-family: 'Cascadia Mono', Consolas, monospace;
+	font-family: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
 	font-size: 12px;
 }
 
