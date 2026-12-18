@@ -47,7 +47,7 @@ pub enum SysImgError {
     Busy(String),
     #[error("not enough free disk space: {} needed, {} free", gib(*.needed), gib(*.available))]
     NoSpace { needed: u64, available: u64 },
-    #[error("curl.exe wasn't found, so nothing can be downloaded")]
+    #[error("curl wasn't found, so nothing can be downloaded")]
     NoCurl,
     #[error("download failed: {0}")]
     Network(String),
