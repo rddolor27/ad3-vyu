@@ -6,7 +6,7 @@
 
 <p align="center"><b>Live view for agent and QA testing.</b></p>
 
-A lightweight Windows desktop app for testing Android devices over USB. It gives you one tab per device, with a clickable live mirror of the main screen, the customer screen when one is detected, and a filtered logcat panel. It also runs Maestro flows on your devices and Playwright tests in desktop browsers, with the results and live output in the app.
+A lightweight desktop app for testing Android devices over USB or Wi-Fi, on Windows, with macOS and Linux builds in preview. It gives you one tab per device, with a clickable live mirror of the main screen, the customer screen when one is detected, and a filtered logcat panel. It also runs Maestro flows on your devices and Playwright tests in desktop browsers, with the results and live output in the app.
 
 Built with Tauri 2 (Rust and React/TypeScript). It talks to the adb server that is already running on `127.0.0.1:5037`, and it mirrors screens with scrcpy-server 5.0.1.
 
@@ -21,7 +21,7 @@ Built with Tauri 2 (Rust and React/TypeScript). It talks to the adb server that 
 - **Capture.** Screenshots (saved and copied to the clipboard) and MP4 recordings of any screen, or of a device's main and customer screens side by side in one video.
 - **Files.** A tree of the device's files with upload, download, new folder and delete, including app data of debuggable apps.
 - **Apps.** Drop an `.apk` on a screen to install it; restart, force-stop or clear the data of the selected app.
-- **Terminal.** A device shell, or a terminal in a project folder that already targets the device (`ANDROID_SERIAL` is set and the SDK's adb comes first on `PATH`). Choose PowerShell, Git Bash or Command Prompt. React Native and Expo projects start building right away.
+- **Terminal.** A device shell, or a terminal in a project folder that already targets the device (`ANDROID_SERIAL` is set and the SDK's adb comes first on `PATH`). On Windows choose PowerShell, Git Bash or Command Prompt; on macOS and Linux it opens your `$SHELL`. React Native and Expo projects start building right away.
 - **Emulators.** Create emulators (phone, tablet and POS terminal profiles or a custom screen, optionally with a customer screen as a second display), then quick boot, cold boot, wipe, stop or delete them. Download, update and remove the Android system images they run on without opening Android Studio, after you accept each image's license. Emulators run without a window and open as tabs like devices.
 - **Tests (Maestro).** Each device has a Tests panel that runs Maestro flows from a folder you pick: all of them or the ones you check. You can add test data as `KEY=value` lines; the flows get them as variables, and ad3-vyu keeps them in memory only, until it closes. Each run shows its passed and failed flows, failure messages, screenshots and live output, and you can run it again with one click.
     - While Maestro drives a device, your clicks on its mirror are blocked; one click on the banner lets them through.
@@ -38,33 +38,34 @@ Built with Tauri 2 (Rust and React/TypeScript). It talks to the adb server that 
 
 ## Install
 
-1. Install the Android SDK platform-tools (they come with Android Studio). ad3-vyu uses the SDK's adb and never ships its own. It finds the SDK through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `%LOCALAPPDATA%\Android\Sdk`.
-2. Download the installer (`ad3-vyu_<version>_x64-setup.exe`) from the [Releases](https://github.com/rddolor27/ad3-vyu/releases) page and run it. The installer is not code-signed, so Windows SmartScreen may ask you to confirm.
-3. Turn on USB debugging on the device, connect it over USB and accept the debugging prompt. Leave USB tethering off: adb doesn't need it, and with it on Windows can send the PC's internet through the device, so airplane mode on the device takes the PC and its emulators offline too. ad3-vyu marks a tethering device with a warning.
+1. Install the Android SDK platform-tools (they come with Android Studio). ad3-vyu uses the SDK's adb and never ships its own. It finds the SDK through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or Android Studio's default folder: `%LOCALAPPDATA%\Android\Sdk` on Windows, `~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux.
+2. Download the build for your computer from the [Releases](https://github.com/rddolor27/ad3-vyu/releases) page:
+    - **Windows:** `_x64-setup.exe` (or `_arm64-setup.exe`). It isn't code-signed, so SmartScreen may ask you to confirm: choose More info, then Run anyway.
+    - **macOS:** `_aarch64.dmg` on Apple silicon, `_x64.dmg` on Intel. It isn't signed: if macOS won't open it, run `xattr -dr com.apple.quarantine /Applications/ad3-vyu.app` once.
+    - **Linux:** `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) or `.AppImage`.
+3. Turn on USB debugging on the device, connect it over USB and accept the debugging prompt. Leave USB tethering off: adb doesn't need it, and with it on, the computer can send its internet through the device, so airplane mode on the device takes the computer and its emulators offline too. ad3-vyu marks a tethering device with a warning.
 
-Requires Windows 10 or 11 with the WebView2 Runtime (part of Windows 11; the installer downloads it on Windows 10 if it is missing).
+Requires Windows 10 or 11 with the WebView2 Runtime (part of Windows 11; the installer downloads it on Windows 10 if it is missing). The macOS and Linux builds are new and not yet tested on real machines. The screen mirror decodes H.264 with the system web view (WebKit on macOS, WebKitGTK on Linux); on Linux that may need GStreamer's codecs, such as `gstreamer1.0-libav` on Debian and Ubuntu.
 
 ### For tests (optional)
 
-- **Maestro flows** need the Maestro CLI and Java 17 or newer. Install Maestro from Git Bash:
+- **Maestro flows** need the Maestro CLI and Java 17 or newer. Install Maestro from Git Bash on Windows, or a terminal on macOS and Linux:
 
     ```sh
     curl -fsSL "https://get.maestro.mobile.dev" | bash
     ```
 
-    ad3-vyu looks for `maestro.bat` on `PATH` and in `.maestro\bin` in your user folder, and for Java in `JAVA_HOME` or Android Studio's bundled runtime.
+    ad3-vyu looks for Maestro (`maestro.bat` on Windows) on `PATH` and in `.maestro/bin` in your home folder, and for Java in `JAVA_HOME` or Android Studio's bundled runtime. On macOS and Linux it reads `PATH`, `ANDROID_HOME` and `JAVA_HOME` from your shell profile too, so tools installed with Homebrew or nvm are found when the app starts from the Dock or a launcher.
 
 - **Web tests** need Node.js, and a Playwright project with its packages installed (`pnpm install` or `npm install`) and its browsers downloaded (`npx playwright install`). ad3-vyu runs the project's own copy of Playwright.
 
 ## Build from source
 
-You need:
+You need Rust stable, Node.js 24, pnpm 10 and the Android SDK platform-tools, plus:
 
-- Windows 10/11 with the WebView2 Runtime
-- Visual Studio Build Tools 2022 ("Desktop development with C++")
-- Rust stable with the MSVC toolchain (`rustup default stable-msvc`)
-- Node.js 24 and pnpm 10
-- Android SDK platform-tools
+- **Windows 10/11:** the WebView2 Runtime, Visual Studio Build Tools 2022 ("Desktop development with C++") and the MSVC toolchain (`rustup default stable-msvc`).
+- **macOS:** the Xcode Command Line Tools (`xcode-select --install`).
+- **Linux (Debian, Ubuntu):** `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`. Other distributions: see Tauri's [prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ### Develop
 
@@ -79,7 +80,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-The NSIS installer is written to `src-tauri/target/release/bundle/nsis/`.
+The bundles are written to `src-tauri/target/release/bundle/`: `nsis/` on Windows, `macos/` and `dmg/` on macOS, `deb/`, `rpm/` and `appimage/` on Linux.
 
 ### Third-party notices
 
