@@ -11,6 +11,7 @@ mod logcat;
 mod mirror;
 mod rotation;
 mod scrcpy;
+mod shell_env;
 mod stats;
 mod sysimg;
 mod terminal;
@@ -58,11 +59,13 @@ fn log_plugin<R: tauri::Runtime>() -> TauriPlugin<R> {
     reason = "app startup: without a Tauri runtime there is nothing to recover to"
 )]
 pub fn run_app() {
+    let login_env = shell_env::import_login_env();
     tauri::Builder::default()
         .plugin(log_plugin())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
+            login_env.log_outcome();
             let endpoint = ws::start_server(app.handle().clone())?;
             tracing::info!(port = endpoint.port, "WebSocket server listening");
             app.manage(endpoint);
