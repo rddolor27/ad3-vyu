@@ -23,8 +23,8 @@ pub struct Config {
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
-    #[error("APPDATA is not set, so the config can't be saved")]
-    NoAppData,
+    #[error("no config folder was found, so the config can't be saved")]
+    NoConfigDir,
     #[error("config file: {0}")]
     Io(#[from] std::io::Error),
     #[error("config JSON: {0}")]
@@ -41,8 +41,7 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn load() -> Self {
-        let path = std::env::var_os("APPDATA")
-            .map(|dir| PathBuf::from(dir).join("ad3-vyu").join("config.json"));
+        let path = config_root().map(|dir| dir.join("ad3-vyu").join("config.json"));
         let config = path.as_deref().map(read_or_default).unwrap_or_default();
         Self {
             path,
@@ -210,7 +209,7 @@ impl ConfigStore {
 
     /// Saves first, then updates memory; `write_lock` keeps concurrent saves in order.
     fn save_with(&self, change: impl FnOnce(&mut Config)) -> Result<(), ConfigError> {
-        let path = self.path.as_deref().ok_or(ConfigError::NoAppData)?;
+        let path = self.path.as_deref().ok_or(ConfigError::NoConfigDir)?;
         let _saving = self
             .write_lock
             .lock()
@@ -225,6 +224,24 @@ impl ConfigStore {
     fn lock(&self) -> std::sync::MutexGuard<'_, Config> {
         self.config.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+#[cfg(windows)]
+fn config_root() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
+#[cfg(target_os = "macos")]
+fn config_root() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn config_root() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
 }
 
 fn read_or_default(path: &Path) -> Config {
