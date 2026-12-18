@@ -53,6 +53,10 @@ fn log_plugin<R: tauri::Runtime>() -> TauriPlugin<R> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(
+    clippy::expect_used,
+    reason = "app startup: without a Tauri runtime there is nothing to recover to"
+)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(log_plugin())

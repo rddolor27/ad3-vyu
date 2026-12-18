@@ -28,6 +28,13 @@ export default defineConfig([
 			'simple-import-sort/exports': 'error',
 			'no-trailing-spaces': 'error',
 			'eol-last': ['error', 'always'],
+			'no-else-return': 'error',
+			'no-lonely-if': 'error',
+			'no-unneeded-ternary': 'error',
+			'no-useless-catch': 'error',
+			'no-useless-rename': 'error',
+			'no-useless-return': 'error',
+			'prefer-const': 'error',
 		},
 	},
 
@@ -39,8 +46,17 @@ export default defineConfig([
 	{
 		files: ['src/**/*.{ts,tsx}'],
 		extends: [reactHooks.configs.flat['recommended-latest']],
-		languageOptions: { globals: globals.browser },
+		languageOptions: {
+			globals: globals.browser,
+			parserOptions: {
+				projectService: true,
+				tsconfigRootDir: import.meta.dirname,
+			},
+		},
 		rules: {
+			'@typescript-eslint/no-unnecessary-type-assertion': 'error',
+			'@typescript-eslint/no-unnecessary-boolean-literal-compare':
+				'error',
 			'@typescript-eslint/explicit-function-return-type': 'error',
 			'@typescript-eslint/no-explicit-any': 'error',
 			'@typescript-eslint/no-non-null-assertion': 'error',
