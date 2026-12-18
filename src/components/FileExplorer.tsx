@@ -371,7 +371,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 						text: `Copied ${row.entry.name} to`,
 						localPath: opened.path,
 						warning:
-							'Not opened: Windows would run it as a program. Check it before you open it.',
+							'Not opened: it would run as a program. Check it before you open it.',
 					}
 		})
 	}
@@ -853,7 +853,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			<div className='explorer-bar'>
 				<button
 					disabled={busy || !leadOpens}
-					title='Open the file on this PC (Enter or double-click)'
+					title='Open the file on this computer (Enter or double-click)'
 					onClick={() => {
 						if (lead) openOnPc(lead)
 					}}
@@ -874,7 +874,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 					title={
 						targetDir === null
 							? 'Select a folder to upload into'
-							: `Upload files from this PC into ${targetDir}`
+							: `Upload files from this computer into ${targetDir}`
 					}
 					onClick={() => {
 						if (targetDir !== null) pickAndUpload(targetDir)
@@ -1402,8 +1402,8 @@ const StatusLine = ({ status }: StatusLineProps): JSX.Element => {
 		return (
 			<div className='explorer-status muted'>
 				Double-click a folder to expand it, or a file to open it on this
-				PC. Right-click for Save As, Upload, New and Delete. Drop files
-				on a folder to upload them.
+				computer. Right-click for Save As, Upload, New and Delete. Drop
+				files on a folder to upload them.
 			</div>
 		)
 	}

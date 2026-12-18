@@ -5,6 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { type JSX, useEffect, useState } from 'react'
 
 import { warn } from '../lib/log'
+import { IS_WINDOWS } from '../lib/platform'
 import {
 	getTestTools,
 	inspectTestFolder,
@@ -201,8 +202,10 @@ export const TestsPanel = ({
 						Maestro isn't installed
 					</p>
 					<p>
-						Install it from Git Bash, then check again. Maestro runs
-						flows on {deviceName} and needs Java 17 or newer.
+						Install it{' '}
+						{IS_WINDOWS ? 'from Git Bash' : 'in a terminal'}, then
+						check again. Maestro runs flows on {deviceName} and
+						needs Java 17 or newer.
 					</p>
 					<div className='tests-command'>
 						<code>{INSTALL_COMMAND}</code>
@@ -212,8 +215,9 @@ export const TestsPanel = ({
 						</button>
 					</div>
 					<p className='muted'>
-						ad3-vyu looks for maestro.bat on PATH and in
-						.maestro\bin in your user folder.
+						{IS_WINDOWS
+							? 'ad3-vyu looks for maestro.bat on PATH and in .maestro\\bin in your user folder.'
+							: 'ad3-vyu looks for maestro on PATH and in ~/.maestro/bin.'}
 					</p>
 					<button onClick={() => setChecks((n) => n + 1)}>
 						<Icon name='refresh' />

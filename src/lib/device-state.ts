@@ -58,7 +58,7 @@ export const stateHint = (device: StateFields): string | null => {
 		case 'connecting':
 			return 'Waiting for the device to finish connecting…'
 		case 'offline':
-			return 'The device is offline. Reconnect the USB cable; ports directly on the PC are more reliable than hub ports.'
+			return 'The device is offline. Reconnect the USB cable; ports directly on the computer are more reliable than hub ports.'
 		case 'no-permissions':
 			return 'adb has no permission to talk to this device.'
 		default:

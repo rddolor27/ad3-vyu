@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 
 import type { AdbStatus, AppStats } from '../lib/ipc'
+import { IS_WINDOWS } from '../lib/platform'
 import { useAppStats } from '../state/app-stats'
 import type { LoopbackState } from '../state/transport'
 
@@ -40,13 +41,17 @@ const MIB = 1024 * 1024
 const StatsText = ({ stats }: StatsTextProps): JSX.Element => {
 	const mb = Math.round(stats.memoryBytes / MIB)
 	const emulatorGb = stats.emulatorMemoryBytes / (1024 * MIB)
+	const children = stats.processes - 1
+	const processesTitle = IS_WINDOWS
+		? `ad3-vyu and ${children} WebView2 processes; RAM is the summed working set`
+		: `ad3-vyu and ${children} child processes; RAM is the summed resident memory`
 	return (
 		<>
 			<span
 				className={
 					stats.memoryBytes > RAM_TARGET_BYTES ? 'warn' : undefined
 				}
-				title={`ad3-vyu and ${stats.processes - 1} WebView2 processes; RAM is the summed working set`}
+				title={processesTitle}
 			>
 				CPU {stats.cpuPercent.toFixed(1)}% · RAM {mb} MB
 			</span>
