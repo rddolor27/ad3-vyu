@@ -1,4 +1,5 @@
 import type { ControlMessage } from '../lib/control'
+import { hasCommandModifier, IS_MAC } from '../lib/platform'
 import { KEYCODE, META } from './keycodes'
 
 export const metaState = (e: KeyboardEvent): number => {
@@ -12,7 +13,7 @@ export const metaState = (e: KeyboardEvent): number => {
 	return meta
 }
 
-// Windows owns Alt and Win (Alt+Tab, Start, Win+Shift+S): neither they nor keys pressed with them reach the device, where they trigger shortcuts such as the on-screen keyboard.
+// The host owns Alt and Win/Super (Alt+Tab, Start, Win+Shift+S): neither they nor keys pressed with them reach the device, where they trigger shortcuts such as the on-screen keyboard.
 const HOST_MODIFIERS: ReadonlySet<string> = new Set([
 	'AltLeft',
 	'AltRight',
@@ -33,17 +34,27 @@ export const mapKey = (
 ): KeyAction => {
 	// An IME's composing keydowns report keyCode 229; never forward them.
 	if (e.isComposing || e.keyCode === 229) return { kind: 'ignore' }
-	const altGr = e.getModifierState('AltGraph')
+	if (
+		action === 0 &&
+		hasCommandModifier(e) &&
+		!e.altKey &&
+		e.code === 'KeyV'
+	) {
+		return { kind: 'paste' }
+	}
+	// On macOS ⌘ belongs to the app menu (⌘Q, ⌘H): not even preventDefault, or WKWebView drops the menu shortcut.
+	if (IS_MAC && e.metaKey) return { kind: 'ignore' }
+	const printable = [...e.key].length === 1
+	// Option composes characters (Option+a is å) the way AltGr does.
+	const altGr =
+		e.getModifierState('AltGraph') ||
+		(IS_MAC && e.altKey && !e.ctrlKey && printable)
 	if (HOST_MODIFIERS.has(e.code) || ((e.altKey || e.metaKey) && !altGr)) {
 		return { kind: 'swallow' }
-	}
-	if (action === 0 && e.ctrlKey && !e.altKey && e.code === 'KeyV') {
-		return { kind: 'paste' }
 	}
 	const keycode = KEYCODE[e.code]
 	const command = e.ctrlKey && !altGr
 	const letterOrSpace = /^Key[A-Z]$/.test(e.code) || e.code === 'Space'
-	const printable = [...e.key].length === 1
 	if (
 		keycode !== undefined &&
 		(command || (letterOrSpace && !altGr) || !printable)

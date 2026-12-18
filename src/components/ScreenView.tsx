@@ -532,7 +532,7 @@ export const ScreenView = ({
 				}
 				const { message } = mapped
 				if (message.t === 'key') {
-					// Only release keys this canvas pressed (not app shortcuts or Ctrl+V).
+					// Only release keys this canvas pressed (not app shortcuts or paste).
 					if (action === 1) return
 					downKeys.set(e.code, message.keycode)
 				}
