@@ -206,6 +206,24 @@ const onDecoderError = (which: VideoDecoder, message: string): void => {
 	requestKey()
 }
 
+const failUnsupported = (reason: string): void => {
+	if (failed) return
+	failed = true
+	if (decoder && decoder.state !== 'closed') decoder.close()
+	decoder = null
+	post({ type: 'unsupported', reason })
+}
+
+const checkDecoderSupport = (candidate: string): void => {
+	VideoDecoder.isConfigSupported({ codec: candidate }).then(
+		({ supported }) => {
+			if (!supported) failUnsupported(`${candidate} is not supported`)
+		},
+		(e: unknown) =>
+			failUnsupported(`${candidate} was rejected: ${String(e)}`),
+	)
+}
+
 const configure = (): void => {
 	if (!codec || failed) return
 	try {
@@ -297,6 +315,7 @@ const onEnvelope = (buf: ArrayBuffer): void => {
 	} else if (kind === K_CONFIG) {
 		config = payload.slice()
 		codec = avcCodecString(config)
+		if (codec) checkDecoderSupport(codec)
 		configure()
 	} else if (kind === K_FRAME) {
 		decode(payload, (view.getUint8(1) & 1) === 1)
@@ -378,6 +397,10 @@ self.onmessage = (e: MessageEvent<WorkerRequest>): void => {
 	preferSoftware = request.software
 	canvas = request.canvas
 	ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })
+	if (typeof VideoDecoder === 'undefined') {
+		failUnsupported('VideoDecoder is not available in this web view')
+		return
+	}
 	const ws = connect(
 		{ port: request.port, token: request.token },
 		'video',

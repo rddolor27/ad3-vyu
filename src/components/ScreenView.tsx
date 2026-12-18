@@ -20,6 +20,7 @@ import {
 	stopMirror,
 } from '../lib/ipc'
 import { error, info } from '../lib/log'
+import { IS_LINUX } from '../lib/platform'
 import { useApkDrop } from '../state/apk-drop'
 import { type Note, useNote } from '../state/note'
 import { useScreenCapture } from '../state/screen-capture'
@@ -36,6 +37,11 @@ const RETRY_DELAYS_MS = [1000, 2000, 5000]
 const SUSPEND_AFTER_MS = 30_000
 // Streams whose hardware decoder held frames back start in software next time.
 const softwareStreams = new Set<string>()
+const NO_H264_MESSAGE =
+	"This system's web view can't decode H.264 video, so the screen can't be shown."
+const UNSUPPORTED_VIDEO_MESSAGE = IS_LINUX
+	? `${NO_H264_MESSAGE} Install the GStreamer codecs (gstreamer1.0-libav and gstreamer1.0-plugins-good, or your distribution's equivalent); the web view also needs WebCodecs support.`
+	: NO_H264_MESSAGE
 
 type Phase =
 	| { kind: 'starting' }
@@ -246,11 +252,13 @@ export const ScreenView = ({
 			controlRef.current?.send(message)
 		}
 
-		const fail = (message: string): void => {
+		const fail = (message: string, canRetry = true): void => {
 			// A dying session reports both a state event and a closed socket.
 			if (!live || failed) return
 			failed = true
-			const delay = RETRY_DELAYS_MS[retriesRef.current]
+			const delay = canRetry
+				? RETRY_DELAYS_MS[retriesRef.current]
+				: undefined
 			setPhase({ kind: 'error', message, retrying: delay !== undefined })
 			if (delay === undefined) return
 			retriesRef.current += 1
@@ -296,6 +304,10 @@ export const ScreenView = ({
 				void error(`video decoder (${serial}): ${event.message}`)
 			} else if (event.type === 'failed') {
 				fail(event.message)
+			} else if (event.type === 'unsupported') {
+				void error(`video ${serial}/${displayId}: ${event.reason}`)
+				fail(UNSUPPORTED_VIDEO_MESSAGE, false)
+				if (sessionId) void stopMirror(sessionId)
 			} else if (event.type === 'closed') {
 				fail('The video connection closed.')
 			} else if (event.type === 'snapshot') {

@@ -68,6 +68,8 @@ export type WorkerEvent =
 	| { type: 'closed' }
 	| { type: 'decoder-error'; message: string }
 	| { type: 'failed'; message: string }
+	// The web view can't decode the stream at all; retrying won't help.
+	| { type: 'unsupported'; reason: string }
 	| ({ type: 'screenshot'; id: number } & ScreenshotFrame)
 	| { type: 'screenshot'; id: number; error: string }
 	| { type: 'snapshot'; bitmap: ImageBitmap | null }
