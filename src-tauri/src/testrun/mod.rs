@@ -413,7 +413,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-// Under Downloads\ad3-vyu, so `reveal_file` already shows the run folders.
+// Under Downloads/ad3-vyu, so `reveal_file` already shows the run folders.
 pub(crate) async fn run_dir(app: &AppHandle, kind: RunKind) -> Result<PathBuf, TestRunError> {
     let root = crate::files::downloads_root(app)
         .map_err(|e| TestRunError::Refused(e.to_string()))?

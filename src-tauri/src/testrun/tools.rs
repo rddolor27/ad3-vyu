@@ -2,6 +2,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::adb::executable;
+
+const MAESTRO_SCRIPT: &str = if cfg!(windows) {
+    "maestro.bat"
+} else {
+    "maestro"
+};
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TestTools {
@@ -28,34 +36,66 @@ fn which(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
 fn in_home(parts: &[&str]) -> Option<PathBuf> {
-    let mut path = PathBuf::from(std::env::var_os("USERPROFILE")?);
+    let mut path = home_dir()?;
     path.extend(parts);
     path.is_file().then_some(path)
 }
 
 pub fn maestro() -> Option<PathBuf> {
-    which("maestro.bat").or_else(|| in_home(&[".maestro", "bin", "maestro.bat"]))
+    which(MAESTRO_SCRIPT).or_else(|| in_home(&[".maestro", "bin", MAESTRO_SCRIPT]))
 }
 
 pub fn node() -> Option<PathBuf> {
-    which("node.exe")
+    which(&executable("node"))
 }
 
 pub fn uv() -> Option<PathBuf> {
-    which("uv.exe").or_else(|| in_home(&[".local", "bin", "uv.exe"]))
+    let uv = executable("uv");
+    which(&uv).or_else(|| in_home(&[".local", "bin", &uv]))
+}
+
+#[cfg(windows)]
+fn studio_jbr_dirs() -> Vec<PathBuf> {
+    vec![PathBuf::from(
+        r"C:\Program Files\Android\Android Studio\jbr",
+    )]
+}
+
+#[cfg(target_os = "macos")]
+fn studio_jbr_dirs() -> Vec<PathBuf> {
+    std::iter::once(PathBuf::from("/Applications"))
+        .chain(home_dir().map(|home| home.join("Applications")))
+        .map(|apps| apps.join("Android Studio.app/Contents/jbr/Contents/Home"))
+        .collect()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn studio_jbr_dirs() -> Vec<PathBuf> {
+    [
+        Some(PathBuf::from("/opt/android-studio/jbr")),
+        home_dir().map(|home| home.join("android-studio/jbr")),
+        Some(PathBuf::from("/snap/android-studio/current/jbr")),
+        Some(PathBuf::from(
+            "/snap/android-studio/current/android-studio/jbr",
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 pub fn java_home() -> Option<PathBuf> {
-    let usable = |home: PathBuf| home.join("bin").join("java.exe").is_file().then_some(home);
+    let java = executable("java");
     std::env::var_os("JAVA_HOME")
         .map(PathBuf::from)
-        .and_then(usable)
-        .or_else(|| {
-            usable(PathBuf::from(
-                r"C:\Program Files\Android\Android Studio\jbr",
-            ))
-        })
+        .into_iter()
+        .chain(studio_jbr_dirs())
+        .find(|home| home.join("bin").join(&java).is_file())
 }
 
 pub fn is_batch(program: &Path) -> bool {
