@@ -403,7 +403,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn start(hub: Arc<WirelessHub>) {
+pub fn start_discovery(hub: Arc<WirelessHub>) {
     tauri::async_runtime::spawn(async move {
         tracing::info!("wireless discovery started");
         let mut tick = tokio::time::interval(SCAN_EVERY);

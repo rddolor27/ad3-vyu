@@ -186,7 +186,7 @@ impl TestHub {
         }
     }
 
-    fn update(&self, id: &str, change: impl FnOnce(&mut TestRun)) {
+    fn update_run(&self, id: &str, change: impl FnOnce(&mut TestRun)) {
         let found = lock(&self.runs)
             .iter_mut()
             .find(|run| run.id == id)
@@ -211,7 +211,7 @@ impl TestHub {
         }
         if let Some(terminals) = self.app.try_state::<TerminalHub>() {
             for id in dropped {
-                terminals.stop(&id);
+                terminals.stop_terminal_session(&id);
             }
         }
         self.emit();
@@ -230,7 +230,7 @@ impl TestHub {
         lock(&self.busy).retain(|serial| !serials.contains(serial));
     }
 
-    pub fn stop(&self, id: &str) -> Result<(), TestRunError> {
+    pub fn stop_run(&self, id: &str) -> Result<(), TestRunError> {
         let batch = lock(&self.runs)
             .iter()
             .find(|run| run.id == id)
@@ -270,7 +270,7 @@ impl TestHub {
         playwright::report(folder, &dir, &target).await
     }
 
-    pub async fn start(self: &Arc<Self>, spec: RunSpec) -> Result<Vec<TestRun>, TestRunError> {
+    pub async fn start_runs(self: &Arc<Self>, spec: RunSpec) -> Result<Vec<TestRun>, TestRunError> {
         let jobs = match spec {
             RunSpec::Maestro(spec) => {
                 let serials = spec.serials.clone();
@@ -315,14 +315,14 @@ impl TestHub {
         let ids: Vec<String> = runs.iter().map(|run| run.id.clone()).collect();
         tauri::async_runtime::spawn(async move {
             for (id, job) in ids.iter().zip(jobs) {
-                hub.execute(id, job, &token).await;
+                hub.execute_job(id, job, &token).await;
             }
             lock(&hub.batches).remove(&batch);
         });
         Ok(runs)
     }
 
-    async fn execute(&self, id: &str, job: Job, token: &CancellationToken) {
+    async fn execute_job(&self, id: &str, job: Job, token: &CancellationToken) {
         let Job {
             kind,
             serials,
@@ -359,7 +359,7 @@ impl TestHub {
         } else {
             Vec::new()
         };
-        self.update(id, |run| {
+        self.update_run(id, |run| {
             run.status = status;
             run.error = error;
             run.exit_code = exit_code;
@@ -393,7 +393,7 @@ impl TestHub {
             }
         };
         tracing::info!(id, terminal = %started.id, "test run started");
-        self.update(id, |run| {
+        self.update_run(id, |run| {
             run.status = RunStatus::Running;
             run.terminal_id = Some(started.id);
             run.started_at_ms = Some(now_ms());
@@ -480,7 +480,7 @@ pub fn list_test_runs(hub: State<'_, Arc<TestHub>>) -> Vec<TestRun> {
 
 #[tauri::command]
 pub fn stop_test_run(hub: State<'_, Arc<TestHub>>, id: String) -> Result<(), String> {
-    hub.stop(&id).map_err(|e| e.to_string())
+    hub.stop_run(&id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -488,7 +488,10 @@ pub async fn start_test_run(
     hub: State<'_, Arc<TestHub>>,
     spec: RunSpec,
 ) -> Result<Vec<TestRun>, String> {
-    hub.inner().start(spec).await.map_err(|e| e.to_string())
+    hub.inner()
+        .start_runs(spec)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

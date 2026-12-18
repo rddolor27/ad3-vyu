@@ -12,7 +12,9 @@ use thiserror::Error;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::oneshot;
 
-use crate::adb::{self, AdbError, AdbServer, DeviceSel, MODE_FILE_0644, ShellEvent, shell_quote};
+use crate::adb::{
+    self, AdbError, AdbServer, DeviceSel, MODE_FILE_0644, ShellEvent, output_text, shell_quote,
+};
 
 const MAX_UPLOAD: u64 = 256 * 1024 * 1024;
 const LIST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -207,11 +209,21 @@ pub enum FilesError {
     #[error("the device did not respond in time")]
     Timeout,
     #[error(transparent)]
-    Adb(#[from] AdbError),
+    Adb(AdbError),
     #[error("local file: {0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]
     App(String),
+}
+
+impl From<AdbError> for FilesError {
+    fn from(error: AdbError) -> Self {
+        match error {
+            AdbError::CommandTimeout => Self::Timeout,
+            AdbError::CommandFailed(text) => Self::Device(text),
+            other => Self::Adb(other),
+        }
+    }
 }
 
 impl Serialize for FilesError {
@@ -260,15 +272,6 @@ pub struct Listing {
     pub error: Option<String>,
 }
 
-async fn within<T>(
-    limit: Duration,
-    work: impl Future<Output = Result<T, FilesError>>,
-) -> Result<T, FilesError> {
-    tokio::time::timeout(limit, work)
-        .await
-        .map_err(|_| FilesError::Timeout)?
-}
-
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -305,31 +308,38 @@ impl Target {
         }
     }
 
-    async fn run(&self, cmd: &str) -> Result<adb::ShellOutput, FilesError> {
-        Ok(adb::shell(&AdbServer::default(), &self.sel, &self.command(cmd)).await?)
+    async fn run_command(&self, cmd: &str) -> Result<adb::ShellOutput, FilesError> {
+        Ok(adb::shell_with_timeout(
+            &AdbServer::default(),
+            &self.sel,
+            &self.command(cmd),
+            COMMAND_TIMEOUT,
+        )
+        .await?)
     }
 
-    async fn run_script(&self, script: &str) -> Result<adb::ShellOutput, FilesError> {
-        Ok(adb::shell(&AdbServer::default(), &self.sel, &self.script(script)).await?)
+    async fn run_script(
+        &self,
+        script: &str,
+        limit: Duration,
+    ) -> Result<adb::ShellOutput, FilesError> {
+        Ok(adb::shell_with_timeout(
+            &AdbServer::default(),
+            &self.sel,
+            &self.script(script),
+            limit,
+        )
+        .await?)
     }
 
-    async fn run_ok(&self, cmd: &str) -> Result<adb::ShellOutput, FilesError> {
-        let out = within(COMMAND_TIMEOUT, self.run(cmd)).await?;
-        match out.exit_code {
-            Some(0) => Ok(out),
-            Some(_) => Err(FilesError::Device(output_text(&out.stderr, &out.stdout))),
-            None => Err(FilesError::Device("the device disconnected".into())),
-        }
-    }
-}
-
-pub(crate) fn output_text(stderr: &[u8], stdout: &[u8]) -> String {
-    let text = if stderr.is_empty() { stdout } else { stderr };
-    let text = String::from_utf8_lossy(text).trim().to_owned();
-    if text.is_empty() {
-        "the device command failed".into()
-    } else {
-        text
+    async fn run_command_checked(&self, cmd: &str) -> Result<adb::ShellOutput, FilesError> {
+        Ok(adb::shell_checked(
+            &AdbServer::default(),
+            &self.sel,
+            &self.command(cmd),
+            COMMAND_TIMEOUT,
+        )
+        .await?)
     }
 }
 
@@ -631,7 +641,7 @@ pub async fn list_dir(
         shell_quote(&format!("{}%n{}%N", markers.tag('l'), markers.tag('t'))),
         shell_quote(&format!("{}%f %n", markers.tag('k'))),
     );
-    let out = within(LIST_TIMEOUT, target.run_script(&script)).await?;
+    let out = target.run_script(&script, LIST_TIMEOUT).await?;
     let entries = parse_listing(&String::from_utf8_lossy(&out.stdout), &markers);
     let error = match out.exit_code {
         Some(0) => None,
@@ -928,7 +938,7 @@ async fn scan_folder(target: &Target, path: &str) -> Result<Vec<RemoteItem>, Fil
         shell_quote(&base),
         shell_quote(&format!("{marker}%f %s %n"))
     );
-    let out = within(COMMAND_TIMEOUT, target.run(&cmd)).await?;
+    let out = target.run_command(&cmd).await?;
     let items = parse_tree(&String::from_utf8_lossy(&out.stdout), &marker, &base);
     if items.is_empty() && out.exit_code != Some(0) {
         return Err(FilesError::Device(output_text(&out.stderr, b"")));
@@ -1036,8 +1046,8 @@ async fn pull_with_run_as(
             .await
             .map_err(|_| FilesError::Timeout)??;
         match event {
-            Some(ShellEvent::Stdout(data)) => file.write_all(&data).await?,
-            Some(ShellEvent::Stderr(data)) => stderr.extend_from_slice(&data),
+            Some(ShellEvent::Stdout(chunk)) => file.write_all(&chunk).await?,
+            Some(ShellEvent::Stderr(chunk)) => stderr.extend_from_slice(&chunk),
             Some(ShellEvent::Exit(0)) => return Ok(()),
             Some(ShellEvent::Exit(_)) => return Err(FilesError::Device(output_text(&stderr, b""))),
             None => return Err(FilesError::Device("the device disconnected".into())),
@@ -1107,14 +1117,10 @@ async fn upload(
         None => adb::push(&server, &target.sel, bytes, &remote, MODE_FILE_0644).await?,
         Some(_) => {
             // `cp file <existing dir>` would copy under the staging name.
-            if within(
-                COMMAND_TIMEOUT,
-                target.run(&format!("test -d {}", shell_quote(&remote))),
-            )
-            .await?
-            .exit_code
-                == Some(0)
-            {
+            let existing = target
+                .run_command(&format!("test -d {}", shell_quote(&remote)))
+                .await?;
+            if existing.exit_code == Some(0) {
                 return Err(FilesError::Refused(format!(
                     "{remote} is a folder; rename the file or delete the folder first"
                 )));
@@ -1127,7 +1133,7 @@ async fn upload(
                 match adb::push(&server, &target.sel, bytes, &staging, MODE_FILE_0644).await {
                     Ok(()) => {
                         target
-                            .run_ok(&format!(
+                            .run_command_checked(&format!(
                                 "cp {} {}",
                                 shell_quote(&staging),
                                 shell_quote(&remote)
@@ -1212,7 +1218,7 @@ pub async fn make_dir(
     let target = Target::new(serial, run_as)?;
     let path = normalize_path(&path)?;
     target
-        .run_ok(&format!("mkdir {}", shell_quote(&path)))
+        .run_command_checked(&format!("mkdir {}", shell_quote(&path)))
         .await?;
     tracing::info!(%path, run_as = ?target.run_as, "folder created");
     Ok(())
@@ -1228,15 +1234,18 @@ pub async fn make_file(
     let path = normalize_path(&path)?;
     let quoted = shell_quote(&path);
     // touch would only bump the date of an existing file, or create a dangling link's target.
-    let check = within(
-        COMMAND_TIMEOUT,
-        target.run_script(&format!("test -e {quoted} || test -L {quoted}")),
-    )
-    .await?;
+    let check = target
+        .run_script(
+            &format!("test -e {quoted} || test -L {quoted}"),
+            COMMAND_TIMEOUT,
+        )
+        .await?;
     if check.exit_code == Some(0) {
         return Err(FilesError::Refused(format!("{path} already exists")));
     }
-    target.run_ok(&format!("touch {quoted}")).await?;
+    target
+        .run_command_checked(&format!("touch {quoted}"))
+        .await?;
     tracing::info!(%path, run_as = ?target.run_as, "file created");
     Ok(())
 }
@@ -1267,7 +1276,7 @@ pub async fn delete_path(
         )));
     }
     target
-        .run_ok(&format!("rm -r {}", shell_quote(&path)))
+        .run_command_checked(&format!("rm -r {}", shell_quote(&path)))
         .await?;
     tracing::info!(%path, run_as = ?target.run_as, "deleted");
     Ok(())
@@ -1368,7 +1377,7 @@ fn open_default(file: &Path) -> std::io::Result<()> {
 #[tauri::command]
 pub async fn list_packages(serial: String) -> Result<Vec<String>, FilesError> {
     let target = Target::new(serial, None)?;
-    let out = target.run_ok("pm list packages -3").await?;
+    let out = target.run_command_checked("pm list packages -3").await?;
     let mut packages: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|line| line.trim().strip_prefix("package:"))

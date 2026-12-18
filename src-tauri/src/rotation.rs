@@ -3,8 +3,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize, Serializer};
 use thiserror::Error;
 
-use crate::adb::{self, AdbError, AdbServer, DeviceSel, ShellOutput};
-use crate::files;
+use crate::adb::{self, AdbError, AdbServer, DeviceSel};
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 // Android 10 added `wm fixed-to-user-rotation`: without it, apps that ask for an orientation still rotate the display.
@@ -19,7 +18,17 @@ pub enum RotationError {
     #[error("the device did not respond in time")]
     Timeout,
     #[error(transparent)]
-    Adb(#[from] AdbError),
+    Adb(AdbError),
+}
+
+impl From<AdbError> for RotationError {
+    fn from(error: AdbError) -> Self {
+        match error {
+            AdbError::CommandTimeout => Self::Timeout,
+            AdbError::CommandFailed(text) => Self::Device(text),
+            other => Self::Adb(other),
+        }
+    }
 }
 
 impl Serialize for RotationError {
@@ -39,20 +48,6 @@ pub enum RotationLock {
 struct DisplayFacts {
     sdk: u32,
     natural_landscape: bool,
-}
-
-async fn run(sel: &DeviceSel, cmd: &str) -> Result<ShellOutput, RotationError> {
-    let out = tokio::time::timeout(COMMAND_TIMEOUT, adb::shell(&AdbServer::default(), sel, cmd))
-        .await
-        .map_err(|_| RotationError::Timeout)??;
-    match out.exit_code {
-        Some(0) => Ok(out),
-        Some(_) => Err(RotationError::Device(files::output_text(
-            &out.stderr,
-            &out.stdout,
-        ))),
-        None => Err(RotationError::Device("the device disconnected".into())),
-    }
 }
 
 fn parse_size(text: &str) -> Option<(u32, u32)> {
@@ -131,11 +126,18 @@ fn done_message(lock: RotationLock, fixed: bool) -> &'static str {
 }
 
 async fn apply(sel: &DeviceSel, lock: RotationLock) -> Result<&'static str, RotationError> {
-    let probe = run(sel, "echo sdk=$(getprop ro.build.version.sdk); wm size").await?;
+    let server = AdbServer::default();
+    let probe = adb::shell_checked(
+        &server,
+        sel,
+        "echo sdk=$(getprop ro.build.version.sdk); wm size",
+        COMMAND_TIMEOUT,
+    )
+    .await?;
     let text = String::from_utf8_lossy(&probe.stdout);
     let display =
         parse_display(&text).ok_or_else(|| RotationError::Probe(text.trim().to_owned()))?;
-    run(sel, &lock_command(lock, &display)).await?;
+    adb::shell_checked(&server, sel, &lock_command(lock, &display), COMMAND_TIMEOUT).await?;
     Ok(done_message(lock, display.sdk >= FIXED_ROTATION_SDK))
 }
 

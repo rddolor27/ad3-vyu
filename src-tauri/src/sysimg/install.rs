@@ -82,24 +82,24 @@ async fn fresh_dir(dir: &Path) -> Result<(), SysImgError> {
 }
 
 pub async fn cleanup(job: &Job) {
-    let temp = temp_dir(&job.root);
-    match tokio::fs::remove_dir_all(&temp).await {
+    let scratch_dir = temp_dir(&job.root);
+    match tokio::fs::remove_dir_all(&scratch_dir).await {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => {
-            tracing::warn!(path = %temp.display(), error = %e, "can't remove the temporary install files");
+            tracing::warn!(path = %scratch_dir.display(), error = %e, "can't remove the temporary install files");
         }
     }
 }
 
-pub async fn run(job: &Job, reporter: &Reporter) -> Result<(), SysImgError> {
-    let temp = temp_dir(&job.root);
+pub async fn run_install_job(job: &Job, reporter: &Reporter) -> Result<(), SysImgError> {
+    let scratch_dir = temp_dir(&job.root);
     let file = job.entry.url.rsplit('/').next().unwrap_or("image.zip");
-    let part = temp.join(format!("{file}.part"));
-    let staging = temp.join("staging");
-    fresh_dir(&temp).await?;
+    let part = scratch_dir.join(format!("{file}.part"));
+    let staging = scratch_dir.join("staging");
+    fresh_dir(&scratch_dir).await?;
     check_space(&job.root, job.entry.size.saturating_add(DOWNLOAD_MARGIN)).await?;
-    download(&job.entry, &part, &temp.join("curl.log"), reporter).await?;
+    download(&job.entry, &part, &scratch_dir.join("curl.log"), reporter).await?;
     reporter.check()?;
     verify(&job.entry, &part, reporter).await?;
     reporter.check()?;

@@ -44,7 +44,7 @@ struct TerminalControl {
     cols: Option<u16>,
 }
 
-pub fn start(app: AppHandle) -> std::io::Result<Endpoint> {
+pub fn start_server(app: AppHandle) -> std::io::Result<Endpoint> {
     let std_listener = StdTcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     std_listener.set_nonblocking(true)?;
     let port = std_listener.local_addr()?.port();
@@ -65,7 +65,7 @@ pub fn start(app: AppHandle) -> std::io::Result<Endpoint> {
         loop {
             match listener.accept().await {
                 Ok((tcp, _)) => {
-                    tauri::async_runtime::spawn(handle(tcp, token.clone(), app.clone()));
+                    tauri::async_runtime::spawn(handle_connection(tcp, token.clone(), app.clone()));
                 }
                 Err(e) => {
                     tracing::warn!("WebSocket accept failed: {e}");
@@ -77,7 +77,7 @@ pub fn start(app: AppHandle) -> std::io::Result<Endpoint> {
     Ok(endpoint)
 }
 
-async fn handle(tcp: TcpStream, token: String, app: AppHandle) {
+async fn handle_connection(tcp: TcpStream, token: String, app: AppHandle) {
     let _ = tcp.set_nodelay(true);
     let Ok(Ok(mut ws)) =
         tokio::time::timeout(HELLO_TIMEOUT, tokio_tungstenite::accept_async(tcp)).await
@@ -205,7 +205,7 @@ async fn record(mut ws: WebSocketStream<TcpStream>, grids: GridRecordings, id: S
     tracing::info!(session = %id, "grid recorder attached");
     let end = loop {
         match ws.next().await {
-            Some(Ok(Message::Binary(data))) => match Msg::from_envelope(&data) {
+            Some(Ok(Message::Binary(envelope))) => match Msg::from_envelope(&envelope) {
                 Some(msg) => {
                     if !grids.feed(&id, msg) {
                         break None;
@@ -255,7 +255,7 @@ async fn terminal(ws: WebSocketStream<TcpStream>, session: Arc<terminal::Session
                 open = sink.send(msg).await.is_ok();
             }
             incoming = stream.next() => match incoming {
-                Some(Ok(Message::Binary(data))) => session.write(data.to_vec()),
+                Some(Ok(Message::Binary(input))) => session.write(input.to_vec()),
                 Some(Ok(Message::Text(text))) => {
                     match serde_json::from_str::<TerminalControl>(text.as_str()) {
                         Ok(TerminalControl { t, rows: Some(rows), cols: Some(cols) })

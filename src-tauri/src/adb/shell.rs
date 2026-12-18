@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 
 use super::{AdbError, AdbServer, AdbStream, DeviceSel};
@@ -77,8 +79,8 @@ impl ShellProcess {
         }
     }
 
-    pub async fn write_stdin(&mut self, data: &[u8]) -> Result<(), AdbError> {
-        for chunk in data.chunks(STDIN_CHUNK) {
+    pub async fn write_stdin(&mut self, input: &[u8]) -> Result<(), AdbError> {
+        for chunk in input.chunks(STDIN_CHUNK) {
             self.stream
                 .write_all(&encode_packet(ID_STDIN, chunk)?)
                 .await?;
@@ -123,8 +125,8 @@ pub struct ShellWriter {
 }
 
 impl ShellWriter {
-    pub async fn write_stdin(&mut self, data: &[u8]) -> Result<(), AdbError> {
-        for chunk in data.chunks(STDIN_CHUNK) {
+    pub async fn write_stdin(&mut self, input: &[u8]) -> Result<(), AdbError> {
+        for chunk in input.chunks(STDIN_CHUNK) {
             self.half
                 .write_all(&encode_packet(ID_STDIN, chunk)?)
                 .await?;
@@ -162,8 +164,8 @@ pub async fn shell(
     let mut output = ShellOutput::default();
     while let Some(event) = process.next_event().await? {
         match event {
-            ShellEvent::Stdout(data) => output.stdout.extend_from_slice(&data),
-            ShellEvent::Stderr(data) => output.stderr.extend_from_slice(&data),
+            ShellEvent::Stdout(chunk) => output.stdout.extend_from_slice(&chunk),
+            ShellEvent::Stderr(chunk) => output.stderr.extend_from_slice(&chunk),
             ShellEvent::Exit(code) => {
                 output.exit_code = Some(code);
                 break;
@@ -171,6 +173,44 @@ pub async fn shell(
         }
     }
     Ok(output)
+}
+
+pub async fn shell_with_timeout(
+    server: &AdbServer,
+    sel: &DeviceSel,
+    cmd: &str,
+    limit: Duration,
+) -> Result<ShellOutput, AdbError> {
+    tokio::time::timeout(limit, shell(server, sel, cmd))
+        .await
+        .map_err(|_| AdbError::CommandTimeout)?
+}
+
+pub async fn shell_checked(
+    server: &AdbServer,
+    sel: &DeviceSel,
+    cmd: &str,
+    limit: Duration,
+) -> Result<ShellOutput, AdbError> {
+    let output = shell_with_timeout(server, sel, cmd, limit).await?;
+    match output.exit_code {
+        Some(0) => Ok(output),
+        Some(_) => Err(AdbError::CommandFailed(output_text(
+            &output.stderr,
+            &output.stdout,
+        ))),
+        None => Err(AdbError::CommandFailed("the device disconnected".into())),
+    }
+}
+
+pub fn output_text(stderr: &[u8], stdout: &[u8]) -> String {
+    let text = if stderr.is_empty() { stdout } else { stderr };
+    let text = String::from_utf8_lossy(text).trim().to_owned();
+    if text.is_empty() {
+        "the device command failed".into()
+    } else {
+        text
+    }
 }
 
 pub fn shell_quote(arg: &str) -> String {

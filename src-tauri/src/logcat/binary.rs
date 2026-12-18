@@ -27,8 +27,8 @@ pub struct Parser {
 }
 
 impl Parser {
-    pub fn push(&mut self, data: &[u8]) {
-        self.buf.extend_from_slice(data);
+    pub fn push(&mut self, chunk: &[u8]) {
+        self.buf.extend_from_slice(chunk);
     }
 
     pub fn next_record(&mut self) -> Result<Option<Record>, LogcatError> {

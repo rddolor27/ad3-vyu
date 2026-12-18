@@ -29,8 +29,8 @@ pub async fn read_message<R: AsyncRead + Unpin>(r: &mut R) -> Result<DeviceMessa
         2 => {
             let _id = r.read_u16().await?;
             let size = r.read_u16().await? as usize;
-            let mut data = vec![0u8; size];
-            r.read_exact(&mut data).await?;
+            let mut uhid_output = vec![0u8; size];
+            r.read_exact(&mut uhid_output).await?;
             Ok(DeviceMessage::UhidOutput)
         }
         other => Err(ScrcpyError::Protocol(format!(

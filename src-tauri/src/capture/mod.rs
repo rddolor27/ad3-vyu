@@ -223,10 +223,10 @@ pub enum Msg {
 
 impl Msg {
     // [kind u8][flags u8, bit 0 = key][2 zero bytes][pts u64 BE, µs] + Annex B payload
-    pub fn from_envelope(data: &Bytes) -> Option<Self> {
-        let (head, _) = data.split_first_chunk::<ENVELOPE>()?;
+    pub fn from_envelope(envelope: &Bytes) -> Option<Self> {
+        let (head, _) = envelope.split_first_chunk::<ENVELOPE>()?;
         let [kind, flags, _, _, p0, p1, p2, p3, p4, p5, p6, p7] = *head;
-        let payload = data.slice(ENVELOPE..);
+        let payload = envelope.slice(ENVELOPE..);
         match kind {
             K_CONFIG => Some(Self::Config(payload)),
             K_FRAME => Some(Self::Frame {
@@ -277,7 +277,7 @@ struct Job {
 }
 
 impl Recorder {
-    pub fn start(
+    pub fn start_writer(
         app: AppHandle,
         session_id: String,
         release: impl FnOnce(&Arc<Ending>) + Send + 'static,
@@ -352,9 +352,9 @@ struct Params {
     pps: Vec<u8>,
 }
 
-fn parse_params(data: &[u8]) -> Option<Params> {
+fn parse_params(annex_b: &[u8]) -> Option<Params> {
     let (mut sps, mut pps) = (None, None);
-    for nal in mp4::annexb_nals(data) {
+    for nal in mp4::annexb_nals(annex_b) {
         match nal.first().map(|b| b & 0x1F) {
             Some(7) => sps = Some(nal.to_vec()),
             Some(8) => pps = Some(nal.to_vec()),
@@ -381,8 +381,8 @@ struct Writer {
 }
 
 impl Writer {
-    fn config(&mut self, data: &[u8]) {
-        let Some(params) = parse_params(data) else {
+    fn config(&mut self, annex_b: &[u8]) {
+        let Some(params) = parse_params(annex_b) else {
             return;
         };
         if self.params.as_ref() == Some(&params) {
@@ -399,9 +399,9 @@ impl Writer {
         self.params = Some(params);
     }
 
-    fn handle(&mut self, msg: Msg) -> io::Result<Flow> {
+    fn handle_msg(&mut self, msg: Msg) -> io::Result<Flow> {
         match msg {
-            Msg::Config(data) => self.config(&data),
+            Msg::Config(packet) => self.config(&packet),
             Msg::Session { width, height } => {
                 if self.mp4.is_none() {
                     self.size = (width, height);
@@ -409,17 +409,22 @@ impl Writer {
                     return Ok(Flow::End(EndReason::SizeChanged));
                 }
             }
-            Msg::Frame { key, pts, data, at } => return self.frame(key, pts, &data, at),
+            Msg::Frame {
+                key,
+                pts,
+                data: annex_b,
+                at,
+            } => return self.frame(key, pts, &annex_b, at),
         }
         Ok(Flow::Continue)
     }
 
-    fn frame(&mut self, key: bool, pts: u64, data: &[u8], at: Instant) -> io::Result<Flow> {
+    fn frame(&mut self, key: bool, pts: u64, annex_b: &[u8], at: Instant) -> io::Result<Flow> {
         if self.mp4.is_none() && !key {
             return Ok(Flow::Continue);
         }
         // Access unit delimiters (type 9) don't belong in MP4 samples; some players choke on them.
-        let nals: Vec<&[u8]> = mp4::annexb_nals(data)
+        let nals: Vec<&[u8]> = mp4::annexb_nals(annex_b)
             .into_iter()
             .filter(|nal| nal.first().is_some_and(|b| b & 0x1F != 9))
             .collect();
@@ -429,7 +434,7 @@ impl Writer {
         if self.mp4.is_none() {
             // A WebCodecs stream has no config packet; its key frames carry SPS/PPS in-band.
             if self.params.is_none() {
-                self.params = parse_params(data);
+                self.params = parse_params(annex_b);
             }
             let Some(params) = &self.params else {
                 return Ok(Flow::Continue);
@@ -501,7 +506,7 @@ fn record(job: Job, rx: &Receiver<Msg>, ending: &Ending) -> RecordingEnded {
                 break ending.take().unwrap_or((EndReason::SessionEnded, None));
             }
         };
-        match writer.handle(msg) {
+        match writer.handle_msg(msg) {
             Ok(Flow::Continue) => {}
             Ok(Flow::End(reason)) => break (reason, None),
             Err(e) => break (EndReason::Failed, Some(e.to_string())),
@@ -567,7 +572,7 @@ pub async fn start_recording(
     };
     let started = session.begin_recording(|size, config| {
         let owner = Arc::clone(&session);
-        Recorder::start(
+        Recorder::start_writer(
             app,
             session_id.clone(),
             move |ending| owner.release_recorder(ending),
@@ -722,7 +727,7 @@ pub async fn start_grid_recording(
     };
     let id = format!("grid-{:016x}", rand::random::<u64>());
     let registry = grids.inner().clone();
-    let recorder = Recorder::start(
+    let recorder = Recorder::start_writer(
         app,
         id.clone(),
         {

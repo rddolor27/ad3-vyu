@@ -8,6 +8,10 @@ pub enum AdbError {
     ServerClosed,
     #[error("the adb server did not answer in time")]
     Timeout,
+    #[error("the device did not respond in time")]
+    CommandTimeout,
+    #[error("{0}")]
+    CommandFailed(String),
     #[error("adb: {0}")]
     Fail(String),
     #[error("{0}")]

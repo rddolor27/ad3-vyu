@@ -77,15 +77,15 @@ fn spawn_pty(
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    let data = &buf[..n];
-                    if query_pending && let Some(rest) = without_cursor_query(data) {
+                    let chunk = &buf[..n];
+                    if query_pending && let Some(rest) = without_cursor_query(chunk) {
                         query_pending = false;
                         output.write(CURSOR_AT_ORIGIN.to_vec());
                         if !rest.is_empty() {
                             output.push(&rest);
                         }
                     } else {
-                        output.push(data);
+                        output.push(chunk);
                     }
                 }
             }
@@ -106,8 +106,8 @@ fn spawn_pty(
         let id = session.id.clone();
         while let Some(msg) = input.blocking_recv() {
             match msg {
-                Input::Data(data) => {
-                    if let Err(e) = writer.write_all(&data).and_then(|()| writer.flush()) {
+                Input::Data(bytes) => {
+                    if let Err(e) = writer.write_all(&bytes).and_then(|()| writer.flush()) {
                         tracing::debug!(id, "terminal write failed: {e}");
                         break;
                     }
@@ -161,11 +161,11 @@ pub(crate) fn kill_tree(pid: u32) {
 #[cfg(not(windows))]
 pub(crate) fn kill_tree(_pid: u32) {}
 
-fn without_cursor_query(data: &[u8]) -> Option<Vec<u8>> {
-    let at = data
+fn without_cursor_query(chunk: &[u8]) -> Option<Vec<u8>> {
+    let at = chunk
         .windows(CURSOR_QUERY.len())
         .position(|w| w == CURSOR_QUERY)?;
-    Some([&data[..at], &data[at + CURSOR_QUERY.len()..]].concat())
+    Some([&chunk[..at], &chunk[at + CURSOR_QUERY.len()..]].concat())
 }
 
 fn pty_size(rows: u16, cols: u16) -> PtySize {

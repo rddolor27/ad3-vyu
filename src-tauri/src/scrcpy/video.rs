@@ -44,13 +44,13 @@ pub async fn read_packet<R: AsyncRead + Unpin>(r: &mut R) -> Result<Packet, Scrc
             "media packet of {len} bytes"
         )));
     }
-    let mut data = vec![0u8; len];
-    r.read_exact(&mut data).await?;
+    let mut payload = vec![0u8; len];
+    r.read_exact(&mut payload).await?;
     Ok(Packet::Media {
         config: (hi >> 62) & 1 == 1,
         key: (hi >> 61) & 1 == 1,
         pts: hi & 0x1FFF_FFFF_FFFF_FFFF,
-        data: Bytes::from(data),
+        data: Bytes::from(payload),
     })
 }
 

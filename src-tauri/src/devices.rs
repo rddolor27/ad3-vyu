@@ -309,7 +309,7 @@ impl DeviceHub {
         }
     }
 
-    fn update(self: &Arc<Self>, apply: impl FnOnce(&mut Registry) -> bool) {
+    fn update_registry(self: &Arc<Self>, apply: impl FnOnce(&mut Registry) -> bool) {
         let changed = apply(&mut lock(&self.registry));
         if changed {
             self.emit_devices();
@@ -327,14 +327,14 @@ impl DeviceHub {
             let hub = Arc::clone(self);
             tauri::async_runtime::spawn(async move {
                 let label = lookup_avd(&serial).await;
-                hub.update(|registry| registry.set_avd(&serial, conn, label));
+                hub.update_registry(|registry| registry.set_avd(&serial, conn, label));
             });
         }
         for (serial, conn) in tethers {
             let hub = Arc::clone(self);
             tauri::async_runtime::spawn(async move {
                 let tethering = probe_tethering(&serial).await;
-                hub.update(|registry| registry.set_tethering(&serial, conn, tethering));
+                hub.update_registry(|registry| registry.set_tethering(&serial, conn, tethering));
             });
         }
     }
@@ -349,7 +349,7 @@ impl DeviceHub {
             return;
         };
         tracing::info!(serial, avd = avd_name, "emulator named from its launch");
-        self.update(|registry| registry.set_launched(serial, label));
+        self.update_registry(|registry| registry.set_launched(serial, label));
     }
 
     pub fn forget_emulator(&self, serial: &str) {
@@ -373,7 +373,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn start(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
+pub fn start_tracker(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
     match &adb_exe {
         Some(exe) => {
             tracing::info!(adb = %exe.display(), "using the SDK adb to start the server when needed")
@@ -398,7 +398,7 @@ pub fn start(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
                 version: None,
                 error: Some(error.to_string()),
             });
-            tracker_hub.update(|r| r.mark_all_gone(Instant::now()));
+            tracker_hub.update_registry(|r| r.mark_all_gone(Instant::now()));
             tokio::time::sleep(backoff).await;
             backoff = (backoff * 2).min(BACKOFF_MAX);
         }
@@ -416,7 +416,7 @@ pub fn start(hub: Arc<DeviceHub>, adb_exe: Option<PathBuf>) {
         let mut tick = tokio::time::interval(PRUNE_EVERY);
         loop {
             tick.tick().await;
-            hub.update(|r| r.prune(Instant::now()));
+            hub.update_registry(|r| r.prune(Instant::now()));
         }
     });
 }
@@ -508,7 +508,7 @@ async fn track(
             Ok(list) => {
                 // Reset only once frames arrive, so accept-then-drop keeps backing off.
                 *backoff = BACKOFF_MIN;
-                hub.update(|r| r.apply(list, Instant::now()));
+                hub.update_registry(|r| r.apply(list, Instant::now()));
             }
             Err(e) => return e,
         }

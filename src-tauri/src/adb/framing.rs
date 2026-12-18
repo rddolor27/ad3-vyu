@@ -49,9 +49,9 @@ pub async fn read_protocol_string<R: AsyncRead + Unpin>(r: &mut R) -> Result<Str
 }
 
 async fn read_body<R: AsyncRead + Unpin>(r: &mut R, len: &[u8; 4]) -> Result<String, AdbError> {
-    let mut data = vec![0u8; parse_hex4(len)?];
-    r.read_exact(&mut data).await?;
-    Ok(String::from_utf8_lossy(&data).into_owned())
+    let mut body = vec![0u8; parse_hex4(len)?];
+    r.read_exact(&mut body).await?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 /// Threaded host services (`connect:`, `pair:`) reply after OKAY; `pair:` sends its failure there as `FAIL<len><msg>`.

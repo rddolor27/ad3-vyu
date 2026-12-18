@@ -150,8 +150,8 @@ impl Session {
         lock(&self.shared)
     }
 
-    pub fn write(&self, data: Vec<u8>) {
-        if self.input.send(Input::Data(data)).is_err() {
+    pub fn write(&self, bytes: Vec<u8>) {
+        if self.input.send(Input::Data(bytes)).is_err() {
             tracing::debug!(id = %self.id, "input after the terminal closed");
         }
     }
@@ -192,15 +192,15 @@ impl Session {
         self.shared().size
     }
 
-    fn push(&self, data: &[u8]) {
+    fn push(&self, chunk: &[u8]) {
         let mut shared = self.shared();
-        shared.scrollback.extend(data);
+        shared.scrollback.extend(chunk);
         let excess = shared.scrollback.len().saturating_sub(SCROLLBACK_BYTES);
         shared.scrollback.drain(..excess);
         let sent = shared
             .viewer
             .as_ref()
-            .map(|v| v.tx.try_send(Output::Data(Bytes::copy_from_slice(data))));
+            .map(|v| v.tx.try_send(Output::Data(Bytes::copy_from_slice(chunk))));
         if let Some(Err(e)) = sent {
             // The viewer reattaches and gets the scrollback again.
             tracing::debug!(id = %self.id, "terminal viewer dropped: {e}");
@@ -299,7 +299,7 @@ impl TerminalHub {
         }
     }
 
-    async fn start(
+    async fn start_terminal_session(
         &self,
         serial: String,
         spec: TerminalSpec,
@@ -312,7 +312,11 @@ impl TerminalHub {
         let session = Arc::new(Session::new(id.clone(), Some(serial.clone()), tx));
         let started = match spec {
             TerminalSpec::Device => {
-                tauri::async_runtime::spawn(device::run(Arc::clone(&session), serial.clone(), rx));
+                tauri::async_runtime::spawn(device::run_device_shell(
+                    Arc::clone(&session),
+                    serial.clone(),
+                    rx,
+                ));
                 TerminalStarted {
                     id,
                     serial: Some(serial),
@@ -394,7 +398,7 @@ impl TerminalHub {
         Ok((started, session))
     }
 
-    pub(crate) fn stop(&self, id: &str) {
+    pub(crate) fn stop_terminal_session(&self, id: &str) {
         if let Some(session) = lock(&self.sessions).remove(id) {
             session.close();
         }
@@ -420,7 +424,9 @@ pub async fn start_terminal(
     serial: String,
     spec: TerminalSpec,
 ) -> Result<TerminalStarted, String> {
-    hub.start(serial, spec).await.map_err(|e| e.to_string())
+    hub.start_terminal_session(serial, spec)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -432,5 +438,5 @@ pub async fn list_terminal_shells() -> Result<Vec<ShellInfo>, String> {
 
 #[tauri::command]
 pub fn stop_terminal(hub: State<'_, TerminalHub>, id: String) {
-    hub.stop(&id);
+    hub.stop_terminal_session(&id);
 }

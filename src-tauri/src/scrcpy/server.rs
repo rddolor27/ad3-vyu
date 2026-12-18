@@ -62,7 +62,7 @@ fn server_args(scid: u32, o: &Options) -> String {
 }
 
 /// Keep the returned process alive for the whole session: closing it kills the server.
-pub async fn start(
+pub async fn start_scrcpy_server(
     server: &AdbServer,
     sel: &DeviceSel,
     jar: &[u8],
@@ -108,7 +108,7 @@ pub async fn list_apps(
     let mut apps = parse_app_list(&String::from_utf8_lossy(&out.stdout));
     apps.extend(parse_app_list(&String::from_utf8_lossy(&out.stderr)));
     if apps.is_empty() {
-        return Err(ScrcpyError::Start(crate::files::output_text(
+        return Err(ScrcpyError::Start(adb::output_text(
             &out.stderr,
             &out.stdout,
         )));

@@ -286,17 +286,17 @@ impl<W: Write + Seek> Mp4<W> {
     }
 }
 
-pub fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
+pub fn annexb_nals(annex_b: &[u8]) -> Vec<&[u8]> {
     let mut nals = Vec::new();
     let mut start = None;
     let mut i = 0;
-    while i + 3 <= data.len() {
-        // A start code needs data[i + 2] to be 0 or 1, so anything larger skips 3 bytes.
-        match data[i + 2] {
+    while i + 3 <= annex_b.len() {
+        // A start code needs annex_b[i + 2] to be 0 or 1, so anything larger skips 3 bytes.
+        match annex_b[i + 2] {
             0 => i += 1,
-            1 if data[i] == 0 && data[i + 1] == 0 => {
+            1 if annex_b[i] == 0 && annex_b[i + 1] == 0 => {
                 if let Some(s) = start {
-                    push_nal(&mut nals, &data[s..i]);
+                    push_nal(&mut nals, &annex_b[s..i]);
                 }
                 start = Some(i + 3);
                 i += 3;
@@ -305,7 +305,7 @@ pub fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
         }
     }
     if let Some(s) = start {
-        push_nal(&mut nals, &data[s..]);
+        push_nal(&mut nals, &annex_b[s..]);
     }
     nals
 }

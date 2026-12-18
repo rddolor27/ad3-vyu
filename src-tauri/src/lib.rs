@@ -57,13 +57,13 @@ fn log_plugin<R: tauri::Runtime>() -> TauriPlugin<R> {
     clippy::expect_used,
     reason = "app startup: without a Tauri runtime there is nothing to recover to"
 )]
-pub fn run() {
+pub fn run_app() {
     tauri::Builder::default()
         .plugin(log_plugin())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let endpoint = ws::start(app.handle().clone())?;
+            let endpoint = ws::start_server(app.handle().clone())?;
             tracing::info!(port = endpoint.port, "WebSocket server listening");
             app.manage(endpoint);
 
@@ -72,19 +72,19 @@ pub fn run() {
                 app.handle().clone(),
                 Arc::clone(&config),
             ));
-            devices::start(Arc::clone(&hub), adb::find_adb());
+            devices::start_tracker(Arc::clone(&hub), adb::find_adb());
             let wireless = Arc::new(wireless::WirelessHub::new(
                 app.handle().clone(),
                 Arc::clone(&config),
                 Arc::clone(&hub),
             ));
-            wireless::start(Arc::clone(&wireless));
+            wireless::start_discovery(Arc::clone(&wireless));
             app.manage(wireless);
             let display_hub = Arc::new(displays::DisplayHub::new(
                 app.handle().clone(),
                 Arc::clone(&hub),
             ));
-            displays::start(Arc::clone(&display_hub));
+            displays::start_polling(Arc::clone(&display_hub));
             app.manage(display_hub);
             let jar = app
                 .path()

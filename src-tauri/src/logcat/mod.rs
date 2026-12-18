@@ -99,7 +99,11 @@ impl LogcatState {
         Ok(Arc::clone(device))
     }
 
-    fn start(&self, serial: &str, channel: Channel<Value>) -> Result<(), LogcatError> {
+    fn start_logcat_stream(
+        &self,
+        serial: &str,
+        channel: Channel<Value>,
+    ) -> Result<(), LogcatError> {
         let device = self.device(serial)?;
         if !device.started.swap(true, MemOrdering::AcqRel) {
             tracing::info!(serial, package = ?device.package(), "logcat started");
@@ -489,12 +493,12 @@ async fn stream(
     // Only this loop reads the process, and never races it (`next_event` isn't cancel-safe).
     loop {
         match process.next_event().await? {
-            Some(ShellEvent::Stdout(data)) => {
+            Some(ShellEvent::Stdout(chunk)) => {
                 if !streaming {
                     streaming = true;
                     tracing::info!(serial, from, "logcat streaming");
                 }
-                parser.push(&data);
+                parser.push(&chunk);
                 let mut records = Vec::new();
                 let parsed = loop {
                     match parser.next_record() {
@@ -510,8 +514,8 @@ async fn stream(
                 device.push(records);
                 parsed?;
             }
-            Some(ShellEvent::Stderr(data)) => {
-                tracing::warn!(serial, "logcat: {}", String::from_utf8_lossy(&data).trim());
+            Some(ShellEvent::Stderr(chunk)) => {
+                tracing::warn!(serial, "logcat: {}", String::from_utf8_lossy(&chunk).trim());
             }
             Some(ShellEvent::Exit(code)) => {
                 tracing::info!(serial, code, "logcat exited");
@@ -637,7 +641,9 @@ pub async fn start_logcat(
     serial: String,
     on_batch: Channel<Value>,
 ) -> Result<(), String> {
-    state.start(&serial, on_batch).map_err(|e| e.to_string())
+    state
+        .start_logcat_stream(&serial, on_batch)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

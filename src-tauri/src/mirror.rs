@@ -429,7 +429,7 @@ impl MirrorHub {
     /// One server start per screen at a time (two `power_on` servers could
     /// press POWER twice). A second start waits its turn and then replaces the
     /// first: a pane remounted while an emulator boots must not give up.
-    async fn start(
+    async fn start_session(
         self: &Arc<Self>,
         serial: String,
         display_id: u32,
@@ -493,7 +493,7 @@ impl MirrorHub {
         self.sweep_once(&server, &sel, &serial).await;
         let shell = tokio::time::timeout(
             START_TIMEOUT,
-            server::start(&server, &sel, &jar, scid, &options),
+            server::start_scrcpy_server(&server, &sel, &jar, scid, &options),
         )
         .await
         .map_err(|_| ScrcpyError::Timeout("the server to start"))??;
@@ -551,7 +551,7 @@ impl MirrorHub {
         lock(&self.sessions).insert(session_id.clone(), Arc::clone(&session));
 
         let (first_tx, first_rx) = oneshot::channel();
-        tauri::async_runtime::spawn(Arc::clone(self).run(
+        tauri::async_runtime::spawn(Arc::clone(self).run_session(
             Arc::clone(&session),
             connected,
             shell_task,
@@ -584,7 +584,7 @@ impl MirrorHub {
 
     /// Cleans up in SPEC section 6.7 order: control, video, shell, then a
     /// leftover check.
-    async fn run(
+    async fn run_session(
         self: Arc<Self>,
         session: Arc<Session>,
         connected: Connected,
@@ -684,31 +684,42 @@ async fn video_loop(
                     .await;
             }
             Packet::Media {
-                config: true, data, ..
+                config: true,
+                data: config_bytes,
+                ..
             } => {
                 if !codec_logged {
                     codec_logged = true;
-                    tracing::info!(session = %session.id, codec = ?video::codec_string(&data), "video config");
+                    tracing::info!(session = %session.id, codec = ?video::codec_string(&config_bytes), "video config");
                 }
-                *lock(&session.config) = Some(data.clone());
-                session.record(Msg::Config(data.clone()));
+                *lock(&session.config) = Some(config_bytes.clone());
+                session.record(Msg::Config(config_bytes.clone()));
                 session
-                    .deliver(video::envelope(video::K_CONFIG, 0, 0, &data), true, false)
+                    .deliver(
+                        video::envelope(video::K_CONFIG, 0, 0, &config_bytes),
+                        true,
+                        false,
+                    )
                     .await;
             }
-            Packet::Media { key, pts, data, .. } => {
+            Packet::Media {
+                key,
+                pts,
+                data: frame_bytes,
+                ..
+            } => {
                 if !session.got_frame.swap(true, Ordering::SeqCst) {
                     tracing::debug!(session = %session.id, key, "first video frame");
                 }
                 session.record(Msg::Frame {
                     key,
                     pts,
-                    data: data.clone(),
+                    data: frame_bytes.clone(),
                     at: Instant::now(),
                 });
                 session
                     .deliver(
-                        video::envelope(video::K_FRAME, u8::from(key), pts, &data),
+                        video::envelope(video::K_FRAME, u8::from(key), pts, &frame_bytes),
                         false,
                         key,
                     )
@@ -755,8 +766,8 @@ async fn read_server_output(
 ) {
     let scid = format!("{scid:08x}");
     loop {
-        let data = match shell.next_event().await {
-            Ok(Some(ShellEvent::Stdout(data) | ShellEvent::Stderr(data))) => data,
+        let chunk = match shell.next_event().await {
+            Ok(Some(ShellEvent::Stdout(chunk) | ShellEvent::Stderr(chunk))) => chunk,
             Ok(Some(ShellEvent::Exit(code))) => {
                 tracing::info!(%serial, %scid, code, "scrcpy-server exited");
                 return;
@@ -767,7 +778,7 @@ async fn read_server_output(
                 return;
             }
         };
-        for line in String::from_utf8_lossy(&data)
+        for line in String::from_utf8_lossy(&chunk)
             .lines()
             .map(str::trim)
             .filter(|l| !l.is_empty())
@@ -794,7 +805,7 @@ pub async fn start_mirror(
     role: Role,
     max_size: Option<u32>,
 ) -> Result<Started, String> {
-    hub.start(serial, display_id, role, max_size)
+    hub.start_session(serial, display_id, role, max_size)
         .await
         .map_err(|e| e.to_string())
 }

@@ -8,7 +8,11 @@ use super::{Input, Session};
 
 const TERM: &str = "xterm-256color";
 
-pub async fn run(session: Arc<Session>, serial: String, mut input: UnboundedReceiver<Input>) {
+pub async fn run_device_shell(
+    session: Arc<Session>,
+    serial: String,
+    mut input: UnboundedReceiver<Input>,
+) {
     let server = AdbServer::default();
     let sel = DeviceSel::Serial(serial.clone());
     let (mut reader, mut writer) = match adb::shell_pty(&server, &sel, TERM).await {
@@ -29,7 +33,9 @@ pub async fn run(session: Arc<Session>, serial: String, mut input: UnboundedRece
     let reader_task = tauri::async_runtime::spawn(async move {
         let code = loop {
             match reader.next_event().await {
-                Ok(Some(ShellEvent::Stdout(data) | ShellEvent::Stderr(data))) => output.push(&data),
+                Ok(Some(ShellEvent::Stdout(chunk) | ShellEvent::Stderr(chunk))) => {
+                    output.push(&chunk)
+                }
                 Ok(Some(ShellEvent::Exit(code))) => break Some(u32::from(code)),
                 Ok(None) => break None,
                 Err(e) => {
@@ -47,7 +53,7 @@ pub async fn run(session: Arc<Session>, serial: String, mut input: UnboundedRece
             () = session.ended() => None,
         };
         let written = match msg {
-            Some(Input::Data(data)) => writer.write_stdin(&data).await,
+            Some(Input::Data(bytes)) => writer.write_stdin(&bytes).await,
             Some(Input::Resize { rows, cols }) => writer.resize(rows, cols).await,
             Some(Input::Close) | None => break,
         };

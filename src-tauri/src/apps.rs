@@ -30,11 +30,21 @@ pub enum AppsError {
     #[error("the device did not respond in time")]
     Timeout,
     #[error(transparent)]
-    Adb(#[from] AdbError),
+    Adb(AdbError),
     #[error(transparent)]
     Files(#[from] FilesError),
     #[error("local file: {0}")]
     Io(#[from] std::io::Error),
+}
+
+impl From<AdbError> for AppsError {
+    fn from(error: AdbError) -> Self {
+        match error {
+            AdbError::CommandTimeout => Self::Timeout,
+            AdbError::CommandFailed(text) => Self::Device(text),
+            other => Self::Adb(other),
+        }
+    }
 }
 
 impl Serialize for AppsError {
@@ -70,25 +80,6 @@ fn check_apk(name: &str, len: u64) -> Result<(), AppsError> {
     Ok(())
 }
 
-async fn run(sel: &DeviceSel, cmd: &str) -> Result<ShellOutput, AppsError> {
-    tokio::time::timeout(COMMAND_TIMEOUT, adb::shell(&AdbServer::default(), sel, cmd))
-        .await
-        .map_err(|_| AppsError::Timeout)?
-        .map_err(AppsError::from)
-}
-
-async fn run_ok(sel: &DeviceSel, cmd: &str) -> Result<ShellOutput, AppsError> {
-    let out = run(sel, cmd).await?;
-    match out.exit_code {
-        Some(0) => Ok(out),
-        Some(_) => Err(AppsError::Device(files::output_text(
-            &out.stderr,
-            &out.stdout,
-        ))),
-        None => Err(AppsError::Device("the device disconnected".into())),
-    }
-}
-
 fn install_failure(out: &ShellOutput) -> String {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -97,10 +88,7 @@ fn install_failure(out: &ShellOutput) -> String {
         .chain(stderr.lines())
         .map(str::trim)
         .find(|line| line.starts_with("Failure"))
-        .map_or_else(
-            || files::output_text(&out.stderr, &out.stdout),
-            str::to_owned,
-        )
+        .map_or_else(|| adb::output_text(&out.stderr, &out.stdout), str::to_owned)
 }
 
 async fn stage_and_install(
@@ -116,9 +104,7 @@ async fn stage_and_install(
     .await
     .map_err(|_| AppsError::Timeout)??;
     let cmd = format!("pm install -r -t -d {}", shell_quote(remote));
-    let out = tokio::time::timeout(INSTALL_TIMEOUT, adb::shell(server, sel, &cmd))
-        .await
-        .map_err(|_| AppsError::Timeout)??;
+    let out = adb::shell_with_timeout(server, sel, &cmd, INSTALL_TIMEOUT).await?;
     match out.exit_code {
         Some(0) if String::from_utf8_lossy(&out.stdout).contains("Success") => Ok(()),
         Some(_) => Err(AppsError::Device(install_failure(&out))),
@@ -134,12 +120,14 @@ async fn install(serial: &str, name: &str, apk: &[u8]) -> Result<String, AppsErr
         rand::random::<u64>()
     );
     let result = stage_and_install(&server, &sel, apk, &remote).await;
-    let cleanup = tokio::time::timeout(
+    let cleanup = adb::shell_checked(
+        &server,
+        &sel,
+        &format!("rm -f {}", shell_quote(&remote)),
         COMMAND_TIMEOUT,
-        adb::shell(&server, &sel, &format!("rm -f {}", shell_quote(&remote))),
     )
     .await;
-    if !matches!(cleanup, Ok(Ok(ref out)) if out.exit_code == Some(0)) {
+    if cleanup.is_err() {
         tracing::warn!(%serial, %remote, "could not remove the install staging file");
     }
     match &result {
@@ -199,44 +187,47 @@ fn launcher_component(stdout: &str, package: &str) -> Result<String, AppsError> 
 }
 
 async fn perform(serial: &str, package: &str, action: AppAction) -> Result<String, AppsError> {
+    let server = AdbServer::default();
     let sel = DeviceSel::Serial(serial.to_owned());
     let quoted = shell_quote(package);
     match action {
         AppAction::ForceStop => {
-            run_ok(&sel, &format!("am force-stop {quoted}")).await?;
+            let cmd = format!("am force-stop {quoted}");
+            adb::shell_checked(&server, &sel, &cmd, COMMAND_TIMEOUT).await?;
             Ok(format!("Stopped {package}"))
         }
         AppAction::ClearData => {
-            let out = run(&sel, &format!("pm clear {quoted}")).await?;
+            let cmd = format!("pm clear {quoted}");
+            let out = adb::shell_with_timeout(&server, &sel, &cmd, COMMAND_TIMEOUT).await?;
             if out.exit_code == Some(0) && String::from_utf8_lossy(&out.stdout).contains("Success")
             {
                 Ok(format!("Cleared the data of {package}"))
             } else {
-                Err(AppsError::Device(files::output_text(
+                Err(AppsError::Device(adb::output_text(
                     &out.stderr,
                     &out.stdout,
                 )))
             }
         }
         AppAction::Restart => {
-            run_ok(&sel, &format!("am force-stop {quoted}")).await?;
-            // Not run_ok: a package without a launcher must get the "no launcher" message whatever the exit code.
-            let resolved = run(
-                &sel,
-                &format!(
-                    "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {quoted}"
-                ),
-            )
-            .await?;
+            let stop = format!("am force-stop {quoted}");
+            adb::shell_checked(&server, &sel, &stop, COMMAND_TIMEOUT).await?;
+            // Not checked: a package without a launcher must get the "no launcher" message whatever the exit code.
+            let resolve = format!(
+                "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {quoted}"
+            );
+            let resolved =
+                adb::shell_with_timeout(&server, &sel, &resolve, COMMAND_TIMEOUT).await?;
             let component =
                 launcher_component(&String::from_utf8_lossy(&resolved.stdout), package)?;
             // `am start` can print "Error: ..." and still exit 0.
-            let started = run_ok(&sel, &format!("am start -n {}", shell_quote(&component))).await?;
+            let start = format!("am start -n {}", shell_quote(&component));
+            let started = adb::shell_checked(&server, &sel, &start, COMMAND_TIMEOUT).await?;
             if String::from_utf8_lossy(&started.stdout)
                 .lines()
                 .any(|line| line.trim_start().starts_with("Error"))
             {
-                return Err(AppsError::Device(files::output_text(
+                return Err(AppsError::Device(adb::output_text(
                     &started.stderr,
                     &started.stdout,
                 )));
@@ -273,7 +264,13 @@ pub async fn list_apps(
     serial: String,
 ) -> Result<Vec<InstalledApp>, AppsError> {
     let sel = DeviceSel::Serial(serial);
-    let out = run_ok(&sel, "pm list packages -3").await?;
+    let out = adb::shell_checked(
+        &AdbServer::default(),
+        &sel,
+        "pm list packages -3",
+        COMMAND_TIMEOUT,
+    )
+    .await?;
     let mut labels = app_labels(&hub, &sel).await;
     let mut apps: Vec<InstalledApp> = String::from_utf8_lossy(&out.stdout)
         .lines()

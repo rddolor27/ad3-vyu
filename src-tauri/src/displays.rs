@@ -339,7 +339,7 @@ async fn fetch(serial: &str) -> Result<Vec<DisplayInfo>, DisplaysError> {
     }
 }
 
-pub fn start(hub: Arc<DisplayHub>) {
+pub fn start_polling(hub: Arc<DisplayHub>) {
     tauri::async_runtime::spawn(async move {
         tracing::info!("display polling started");
         let mut watch = tokio::time::interval(WATCH_EVERY);

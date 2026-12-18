@@ -353,8 +353,8 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn sha1_hex(data: &[u8]) -> String {
-    hex(&Sha1::digest(data))
+fn sha1_hex(bytes: &[u8]) -> String {
+    hex(&Sha1::digest(bytes))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -638,7 +638,7 @@ pub async fn install_system_image(
         root,
         target,
     };
-    let result = install::run(&job, &reporter).await;
+    let result = install::run_install_job(&job, &reporter).await;
     install::cleanup(&job).await;
     match result {
         Ok(()) => {

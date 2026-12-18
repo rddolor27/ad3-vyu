@@ -11,8 +11,8 @@ pub use host::{
     find_adb, sdk_roots,
 };
 pub use shell::{
-    ShellEvent, ShellOutput, ShellProcess, ShellReader, ShellWriter, shell, shell_pty, shell_quote,
-    shell_spawn,
+    ShellEvent, ShellOutput, ShellProcess, ShellReader, ShellWriter, output_text, shell,
+    shell_checked, shell_pty, shell_quote, shell_spawn, shell_with_timeout,
 };
 pub use stream::AdbStream;
 pub use sync::{MODE_FILE_0644, pull, push};

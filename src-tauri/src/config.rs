@@ -254,11 +254,11 @@ fn write_atomically(path: &Path, config: &Config) -> Result<(), ConfigError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("json.tmp");
-    let mut file = std::fs::File::create(&tmp)?;
+    let temp_file = path.with_extension("json.tmp");
+    let mut file = std::fs::File::create(&temp_file)?;
     file.write_all(&serde_json::to_vec_pretty(config)?)?;
     file.sync_all()?;
     drop(file);
-    std::fs::rename(&tmp, path)?;
+    std::fs::rename(&temp_file, path)?;
     Ok(())
 }
