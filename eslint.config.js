@@ -7,6 +7,19 @@ import unusedImports from 'eslint-plugin-unused-imports'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+const VAGUE_NAME =
+	'/^(run|start|stop|handle|process|execute|exec|doIt|doWork|go|update|init|work|manage|tick|step|data|tmp|temp|res|val|obj|cb|helper|util|utils|foo|bar|baz|stuff|thing)$/'
+const VAGUE_NAME_MESSAGE =
+	'Bare verb or vague noun as a name: say what it acts on or holds (runDeviceShell, dragStart, testRun, frameBytes).'
+const VAGUE_NAME_SELECTORS = [
+	`VariableDeclarator > Identifier.id[name=${VAGUE_NAME}]`,
+	`VariableDeclarator > ObjectPattern > Property > Identifier.value[name=${VAGUE_NAME}]`,
+	`VariableDeclarator > ArrayPattern > Identifier[name=${VAGUE_NAME}]`,
+	`FunctionDeclaration > Identifier.id[name=${VAGUE_NAME}]`,
+	`:function > Identifier.params[name=${VAGUE_NAME}]`,
+	`:function > ObjectPattern > Property > Identifier.value[name=${VAGUE_NAME}]`,
+].map((selector) => ({ selector, message: VAGUE_NAME_MESSAGE }))
+
 export default defineConfig([
 	globalIgnores(['dist/**', 'src-tauri/**', 'docs/**', '.claude/**']),
 
@@ -72,6 +85,7 @@ export default defineConfig([
 					selector: 'ExportDefaultDeclaration',
 					message: 'Use named exports.',
 				},
+				...VAGUE_NAME_SELECTORS,
 			],
 		},
 	},
