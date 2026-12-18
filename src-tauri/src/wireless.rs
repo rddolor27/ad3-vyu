@@ -39,7 +39,7 @@ pub enum WirelessError {
     #[error("{0}")]
     Connect(String),
     #[error(
-        "the device didn't accept this PC: allow debugging in the prompt on its screen, or pair it with a code first if it uses Wireless debugging"
+        "the device didn't accept this computer: allow debugging in the prompt on its screen, or pair it with a code first if it uses Wireless debugging"
     )]
     Unauthorized,
     #[error("pairing failed: {0}")]
@@ -54,7 +54,9 @@ pub enum WirelessError {
     NoAddress,
     #[error("the device refused TCP mode: {0}")]
     Tcpip(String),
-    #[error("the device did not answer at {0}; check that it is on the same network as this PC")]
+    #[error(
+        "the device did not answer at {0}; check that it is on the same network as this computer"
+    )]
     NotBack(String),
     #[error("the device did not answer in time")]
     Timeout,
