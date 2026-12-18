@@ -7,6 +7,7 @@ import {
 	shortSerial,
 	TETHERING_NOTE,
 } from '../lib/ipc'
+import { shortcutLabel } from '../lib/platform'
 import { Icon } from './Icon'
 import { WirelessMenu } from './WirelessMenu'
 
@@ -82,7 +83,10 @@ export const DeviceTabs = ({
 						)
 					}
 					const label = stateLabel(device)
-					const shortcut = index < 9 ? `Ctrl+${index + 1} · ` : ''
+					const shortcut =
+						index < 9
+							? `${shortcutLabel(String(index + 1))} · `
+							: ''
 					return (
 						<button
 							key={device.serial}

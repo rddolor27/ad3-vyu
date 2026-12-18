@@ -8,6 +8,7 @@ import { type JSX, useEffect, useRef, useState } from 'react'
 
 import { getEndpoint } from '../lib/ipc'
 import { warn } from '../lib/log'
+import { IS_MAC } from '../lib/platform'
 import type { TerminalKind, TerminalStarted } from '../lib/terminal'
 import { TERMINAL_FONT, TERMINAL_THEME } from '../lib/terminal-theme'
 import { connect } from '../lib/ws'
@@ -31,6 +32,10 @@ interface ExitMessage {
 interface ExitState {
 	code: number | null
 }
+
+// Ctrl+C interrupts a terminal, so Windows and Linux copy with Ctrl+Shift+C; macOS uses ⌘C.
+const isClipboardChord = (e: KeyboardEvent): boolean =>
+	IS_MAC ? e.metaKey && !e.ctrlKey && !e.altKey : e.ctrlKey && e.shiftKey
 
 const exitText = (code: number | null): string =>
 	code === null ? 'Session ended' : `Exited with code ${code}`
@@ -170,17 +175,17 @@ export const TerminalView = ({
 		})
 		const resize = term.onResize(sendSize)
 		term.attachCustomKeyEventHandler((e) => {
-			if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true
+			if (e.type !== 'keydown' || !isClipboardChord(e)) return true
+			if (e.code !== 'KeyC' && e.code !== 'KeyV') return true
+			// Without this WKWebView also runs the Edit menu's own copy or paste.
+			if (IS_MAC) e.preventDefault()
 			if (e.code === 'KeyC') {
 				const selection = term.getSelection()
 				if (selection) copy(selection)
-				return false
-			}
-			if (e.code === 'KeyV') {
+			} else {
 				paste()
-				return false
 			}
-			return true
+			return false
 		})
 		const onContextMenu = (e: MouseEvent): void => {
 			e.preventDefault()

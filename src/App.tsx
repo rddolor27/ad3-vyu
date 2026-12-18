@@ -10,6 +10,7 @@ import { StatusBar } from './components/StatusBar'
 import { type AdbStatus, setDeviceName, setVisibleDevice } from './lib/ipc'
 import { error } from './lib/log'
 import { FOCUS_LOG_FILTER_EVENT } from './lib/logcat'
+import { hasCommandModifier } from './lib/platform'
 import { useDevices } from './state/devices'
 import { useLoopbackCheck } from './state/transport'
 
@@ -66,7 +67,12 @@ export const App = (): JSX.Element => {
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent): void => {
-			if (!e.ctrlKey || e.altKey || e.metaKey) return
+			// ⌘Tab is the macOS app switcher: cycling stays on Ctrl+Tab.
+			const hasModifier =
+				e.key === 'Tab'
+					? e.ctrlKey && !e.metaKey
+					: hasCommandModifier(e)
+			if (!hasModifier || e.altKey) return
 			if (e.target instanceof HTMLInputElement) return
 			const handled = (): void => {
 				e.preventDefault()

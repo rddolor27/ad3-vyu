@@ -44,6 +44,7 @@ import {
 } from '../lib/ipc'
 import { error, warn } from '../lib/log'
 import { appDataRoot, formatSize, formatTime, joinPath } from '../lib/paths'
+import { shortcutLabel } from '../lib/platform'
 import {
 	EMPTY_SELECTION,
 	type Selection,
@@ -730,7 +731,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			{
 				label: 'Save As…',
 				icon: 'download',
-				shortcut: 'Ctrl+S',
+				shortcut: shortcutLabel('S'),
 				disabled: busy || savable.length === 0,
 				onSelect: () => saveRows(savable),
 			},
@@ -759,7 +760,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			{
 				label: 'Copy Path',
 				icon: 'copy',
-				shortcut: 'Ctrl+C',
+				shortcut: shortcutLabel('C'),
 				disabled: actionable.length === 0,
 				onSelect: () => copyPaths(actionable),
 			},
@@ -862,7 +863,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 				</button>
 				<button
 					disabled={busy || savable.length === 0}
-					title='Save the selection to this PC (Ctrl+S)'
+					title={`Save the selection to this computer (${shortcutLabel('S')})`}
 					onClick={() => saveRows(savable)}
 				>
 					<Icon name='download' />
@@ -909,7 +910,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 				<span className='spacer' />
 				<button
 					disabled={actionable.length === 0}
-					title='Copy the full device path (Ctrl+C)'
+					title={`Copy the full device path (${shortcutLabel('C')})`}
 					onClick={() => copyPaths(actionable)}
 				>
 					<Icon name='copy' />
