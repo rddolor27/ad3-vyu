@@ -1,5 +1,6 @@
 use std::io::{Read, Write};
 use std::path::Path;
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Arc;
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -7,7 +8,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::adb;
 
-use super::{Input, RunCommand, Session, TerminalError, lock, shell};
+use super::{Input, RunCommand, Session, TerminalError, device, lock, shell};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -53,9 +54,13 @@ fn spawn_pty(
     session: Arc<Session>,
     mut input: UnboundedReceiver<Input>,
     close: UnboundedSender<Input>,
-    cmd: CommandBuilder,
+    mut cmd: CommandBuilder,
     whole_tree: bool,
 ) -> Result<(), TerminalError> {
+    // A Dock or desktop launch has no TERM, which leaves shells and CLIs in dumb mode.
+    if !cfg!(windows) && cmd.get_env("TERM").is_none() {
+        cmd.env("TERM", device::TERM);
+    }
     let (rows, cols) = session.size();
     let pair = native_pty_system()
         .openpty(pty_size(rows, cols))
@@ -70,7 +75,7 @@ fn spawn_pty(
 
     let output = Arc::clone(&session);
     // ConPTY (INHERIT_CURSOR) holds all output until the cursor is reported; a query left in the scrollback is answered again on reattach.
-    let mut query_pending = true;
+    let mut query_pending = cfg!(windows);
     thread("terminal-read", move || {
         let mut buf = vec![0u8; READ_CHUNK];
         loop {
@@ -140,7 +145,6 @@ fn spawn_pty(
 #[cfg(windows)]
 pub(crate) fn kill_tree(pid: u32) {
     use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
 
     let taskkill =
         shell::system32().map_or_else(|| "taskkill.exe".into(), |dir| dir.join("taskkill.exe"));
@@ -151,15 +155,28 @@ pub(crate) fn kill_tree(pid: u32) {
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .status();
-    match status {
-        Ok(status) if status.success() => tracing::debug!(pid, "process tree killed"),
-        Ok(status) => tracing::warn!(pid, code = ?status.code(), "taskkill failed"),
-        Err(e) => tracing::warn!(pid, "can't run taskkill: {e}"),
-    }
+    log_tree_kill(pid, "taskkill", status);
 }
 
+// The PTY child is a session leader, so its PID is also its process group's ID and `-PID` reaches every process it started.
 #[cfg(not(windows))]
-pub(crate) fn kill_tree(_pid: u32) {}
+pub(crate) fn kill_tree(pid: u32) {
+    let status = Command::new("kill")
+        .args(["-s", "KILL", "--", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    log_tree_kill(pid, "kill", status);
+}
+
+fn log_tree_kill(pid: u32, tool: &str, status: std::io::Result<ExitStatus>) {
+    match status {
+        Ok(status) if status.success() => tracing::debug!(pid, "process tree killed"),
+        Ok(status) => tracing::warn!(pid, code = ?status.code(), "{tool} failed"),
+        Err(e) => tracing::warn!(pid, "can't run {tool}: {e}"),
+    }
+}
 
 fn without_cursor_query(chunk: &[u8]) -> Option<Vec<u8>> {
     let at = chunk

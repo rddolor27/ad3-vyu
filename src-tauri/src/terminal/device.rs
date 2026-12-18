@@ -6,7 +6,7 @@ use crate::adb::{self, AdbServer, DeviceSel, ShellEvent};
 
 use super::{Input, Session};
 
-const TERM: &str = "xterm-256color";
+pub(super) const TERM: &str = "xterm-256color";
 
 pub async fn run_device_shell(
     session: Arc<Session>,
