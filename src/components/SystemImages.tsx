@@ -49,7 +49,7 @@ export const SystemImages = ({
 				footer={footer}
 				onCancel={() => setPending(null)}
 				onAccept={() => {
-					install.start(pending.image, true)
+					install.startImageInstall(pending.image, true)
 					setPending(null)
 				}}
 			/>
@@ -62,7 +62,7 @@ export const SystemImages = ({
 	const requestInstall = (image: RemoteImage): void => {
 		const license = catalog?.licenses.find((l) => l.id === image.licenseId)
 		if (license && !license.accepted) setPending({ image, license })
-		else install.start(image, false)
+		else install.startImageInstall(image, false)
 	}
 
 	const dismissFailure = (image: RemoteImage): void => {

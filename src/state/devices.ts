@@ -33,7 +33,7 @@ export const useDevices = (): DevicesState => {
 			else unlisten()
 		}
 
-		const init = async (): Promise<void> => {
+		const subscribeAndLoadDevices = async (): Promise<void> => {
 			keep(
 				await onDevicesChanged((next) => {
 					gotDevices = true
@@ -54,7 +54,7 @@ export const useDevices = (): DevicesState => {
 			if (!gotDevices) setDevices(snapshot)
 			if (!gotStatus) setAdb(status)
 		}
-		init().catch((e: unknown) => {
+		subscribeAndLoadDevices().catch((e: unknown) => {
 			void error(`device list unavailable: ${String(e)}`)
 		})
 

@@ -152,16 +152,16 @@ export const onTestRunsChanged = (
 ): Promise<UnlistenFn> =>
 	listen<TestRun[]>('test-runs-changed', (event) => handler(event.payload))
 
-export const runTerminal = (run: TestRun): TerminalStarted | null =>
-	run.terminalId === null
+export const runTerminal = (testRun: TestRun): TerminalStarted | null =>
+	testRun.terminalId === null
 		? null
 		: {
-				id: run.terminalId,
-				serial: run.serials[0] ?? null,
-				title: run.target,
+				id: testRun.terminalId,
+				serial: testRun.serials[0] ?? null,
+				title: testRun.target,
 				kind: 'run',
 				project: null,
 				command: null,
-				cwd: run.folder,
+				cwd: testRun.folder,
 				shell: null,
 			}

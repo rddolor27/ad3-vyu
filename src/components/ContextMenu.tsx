@@ -109,8 +109,8 @@ export const ContextMenu = ({
 		const at = buttons.findIndex((b) => b === document.activeElement)
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault()
-			const step = e.key === 'ArrowDown' ? 1 : -1
-			buttons[(at + step + buttons.length) % buttons.length]?.focus()
+			const direction = e.key === 'ArrowDown' ? 1 : -1
+			buttons[(at + direction + buttons.length) % buttons.length]?.focus()
 		} else if (e.key === 'Home' || e.key === 'End') {
 			e.preventDefault()
 			buttons[e.key === 'Home' ? 0 : buttons.length - 1]?.focus()

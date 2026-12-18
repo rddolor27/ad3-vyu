@@ -40,7 +40,7 @@ const subscribe = (listener: () => void): (() => void) => {
 
 const getSnapshot = (): ShellState => state
 
-const update = (next: ShellState): void => {
+const setShellState = (next: ShellState): void => {
 	state = next
 	for (const listener of listeners) listener()
 }
@@ -51,7 +51,7 @@ const loadShells = (): void => {
 	listTerminalShells()
 		.then((shells) => {
 			loaded = true
-			update({ ...state, shells })
+			setShellState({ ...state, shells })
 		})
 		.catch((e: unknown) => {
 			void warn(`terminal: listing shells failed: ${String(e)}`)
@@ -63,7 +63,7 @@ const loadShells = (): void => {
 
 const selectShell = (id: string): void => {
 	writeSaved(id)
-	update({ ...state, saved: id })
+	setShellState({ ...state, saved: id })
 }
 
 export interface TerminalShells {

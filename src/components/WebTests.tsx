@@ -70,8 +70,8 @@ const toggled = (
 	return next
 }
 
-const describe = (run: TestRun): string =>
-	`${folderName(run.folder)} · ${run.target}`
+const describe = (testRun: TestRun): string =>
+	`${folderName(testRun.folder)} · ${testRun.target}`
 
 const isCodegenBrowser = (value: string): value is CodegenBrowser =>
 	CODEGEN_BROWSERS.some((browser) => browser === value)
@@ -83,7 +83,9 @@ export const WebTests = (): JSX.Element => {
 	const [draft, setDraftState] = useState<Draft>(() => lastDraft)
 	const [starting, setStarting] = useState(false)
 	const [problem, setProblem] = useState<string | null>(null)
-	const runs = useTestRuns().filter((run) => run.kind === 'playwright')
+	const runs = useTestRuns().filter(
+		(testRun) => testRun.kind === 'playwright',
+	)
 	const active = runs.find(isActive) ?? null
 
 	useEffect(() => {
@@ -146,7 +148,7 @@ export const WebTests = (): JSX.Element => {
 			.catch((e: unknown) => fail('folder picker', e))
 	}
 
-	const start = (spec: RunSpec): void => {
+	const startBrowserRun = (spec: RunSpec): void => {
 		setProblem(null)
 		setStarting(true)
 		startRuns(spec)
@@ -154,10 +156,10 @@ export const WebTests = (): JSX.Element => {
 			.finally(() => setStarting(false))
 	}
 
-	const run = (): void => {
+	const runPlaywrightTests = (): void => {
 		if (!folder) return
 		const grep = draft.grep.trim()
-		start({
+		startBrowserRun({
 			kind: 'playwright',
 			folder: folder.path,
 			targets: targets.map((name) => ({ kind: 'project', name })),
@@ -170,7 +172,7 @@ export const WebTests = (): JSX.Element => {
 	const runAgain = (previous: TestRun): void => {
 		const spec = specOf(previous)
 		const target: BrowserTarget = { kind: 'project', name: previous.target }
-		start(
+		startBrowserRun(
 			spec?.kind === 'playwright'
 				? { ...spec, targets: [target] }
 				: {
@@ -372,7 +374,7 @@ export const WebTests = (): JSX.Element => {
 								className='web-button primary filled'
 								disabled={blocked !== null || starting}
 								title={blocked ?? undefined}
-								onClick={run}
+								onClick={runPlaywrightTests}
 							>
 								<Icon name='play' />
 								{targets.length === 1

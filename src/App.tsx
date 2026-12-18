@@ -83,9 +83,11 @@ export const App = (): JSX.Element => {
 				const index = devices.findIndex(
 					(d) => d.serial === currentSerial,
 				)
-				const step = e.shiftKey ? -1 : 1
+				const direction = e.shiftKey ? -1 : 1
 				const next =
-					devices[(index + step + devices.length) % devices.length]
+					devices[
+						(index + direction + devices.length) % devices.length
+					]
 				if (next) select(next.serial)
 				return
 			}

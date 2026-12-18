@@ -46,10 +46,10 @@ export const RunAllDevices = ({ devices }: RunAllDevicesProps): JSX.Element => {
 	const [open, setOpen] = useState(false)
 	const rootRef = useRef<HTMLDivElement>(null)
 	const running = useTestRuns().filter(
-		(run) =>
-			run.kind === 'maestro' &&
-			isActive(run) &&
-			run.serials.some((serial) =>
+		(testRun) =>
+			testRun.kind === 'maestro' &&
+			isActive(testRun) &&
+			testRun.serials.some((serial) =>
 				devices.some((device) => device.serial === serial),
 			),
 	)
@@ -136,7 +136,7 @@ const RunAllPopover = ({
 	const folder = current?.folder ?? null
 	const flows = folder?.flows ?? []
 	const pickedFlows = flows.filter((flow) => picked.has(flow))
-	const busy = new Set(running.flatMap((run) => run.serials))
+	const busy = new Set(running.flatMap((testRun) => testRun.serials))
 	const targets = devices.filter((device) => !skipped.has(device.serial))
 	const blocked =
 		folder === null
@@ -166,7 +166,7 @@ const RunAllPopover = ({
 			.catch((e: unknown) => fail('folder picker', e))
 	}
 
-	const run = (): void => {
+	const runSelectedFlows = (): void => {
 		if (!folder) return
 		const env = parseEnv(envText)
 		if (typeof env === 'string') {
@@ -186,7 +186,7 @@ const RunAllPopover = ({
 			.finally(() => setStarting(false))
 	}
 
-	const stop = (id: string): void => {
+	const stopActiveRun = (id: string): void => {
 		stopTestRun(id).catch((e: unknown) => fail('stop', e))
 	}
 
@@ -204,7 +204,7 @@ const RunAllPopover = ({
 								{active.target} ·{' '}
 								{plural(active.serials.length, 'device')}
 							</span>
-							<button onClick={() => stop(active.id)}>
+							<button onClick={() => stopActiveRun(active.id)}>
 								<Icon name='stop' />
 								Stop
 							</button>
@@ -283,7 +283,7 @@ const RunAllPopover = ({
 					className='primary filled'
 					disabled={blocked !== null || starting}
 					title={blocked ?? undefined}
-					onClick={run}
+					onClick={runSelectedFlows}
 				>
 					<Icon name='play' />
 					Run on {plural(targets.length, 'device')}

@@ -15,20 +15,20 @@ export const useWireless = (): WirelessView => {
 		let gotEvent = false
 		let unlisten: UnlistenFn | null = null
 
-		const init = async (): Promise<void> => {
-			const stop = await onWirelessChanged((next) => {
+		const subscribeAndLoadWireless = async (): Promise<void> => {
+			const unlistenWireless = await onWirelessChanged((next) => {
 				gotEvent = true
 				if (live) setView(next)
 			})
 			if (!live) {
-				stop()
+				unlistenWireless()
 				return
 			}
-			unlisten = stop
+			unlisten = unlistenWireless
 			const snapshot = await getWireless()
 			if (live && !gotEvent) setView(snapshot)
 		}
-		init().catch((e: unknown) => {
+		subscribeAndLoadWireless().catch((e: unknown) => {
 			void error(`Wi-Fi device list unavailable: ${String(e)}`)
 		})
 

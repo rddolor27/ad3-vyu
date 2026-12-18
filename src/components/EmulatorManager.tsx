@@ -97,7 +97,7 @@ const EmulatorDialog = ({
 	const created = (avd: Avd, startAfter: boolean): void => {
 		setView('list')
 		void refresh()
-		if (startAfter) void actions.start(avd)
+		if (startAfter) void actions.startAvd(avd)
 		else showToast(`Created ${avdTitle(avd)}.`)
 	}
 
@@ -224,11 +224,13 @@ const EmulatorDialog = ({
 										avds={avds}
 										busy={actions.busy}
 										onStart={(avd, options) =>
-											void actions.start(avd, options)
+											void actions.startAvd(avd, options)
 										}
-										onStop={(avd) => void actions.stop(avd)}
+										onStop={(avd) =>
+											void actions.stopAvd(avd)
+										}
 										onDelete={(avd) =>
-											void actions.remove(avd)
+											void actions.removeAvd(avd)
 										}
 										onOpen={(serial) => {
 											onOpen(serial)

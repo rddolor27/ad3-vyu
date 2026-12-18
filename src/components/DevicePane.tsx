@@ -252,7 +252,7 @@ interface StopEmulatorProps {
 
 const StopEmulator = ({ serial }: StopEmulatorProps): JSX.Element => {
 	const [state, setState] = useState<'idle' | 'stopping' | string>('idle')
-	const stop = (): void => {
+	const stopDeviceEmulator = (): void => {
 		setState('stopping')
 		stopEmulator(serial).catch((e: unknown) => {
 			void warn(`stopping emulator ${serial} failed: ${String(e)}`)
@@ -261,7 +261,10 @@ const StopEmulator = ({ serial }: StopEmulatorProps): JSX.Element => {
 	}
 	return (
 		<span className='stop-emulator'>
-			<button onClick={stop} disabled={state === 'stopping'}>
+			<button
+				onClick={stopDeviceEmulator}
+				disabled={state === 'stopping'}
+			>
 				<Icon name='stop' />
 				{state === 'stopping' ? 'Stopping…' : 'Stop emulator'}
 			</button>

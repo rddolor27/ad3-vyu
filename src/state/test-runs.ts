@@ -18,13 +18,13 @@ const specs = new Map<string, RunSpec>()
 const set = (next: readonly TestRun[]): void => {
 	runs = next
 	for (const id of specs.keys()) {
-		if (!next.some((run) => run.id === id)) specs.delete(id)
+		if (!next.some((testRun) => testRun.id === id)) specs.delete(id)
 	}
 	for (const listener of listeners) listener()
 }
 
 // Subscribe first, then fetch: a snapshot never overwrites a newer event.
-const start = async (): Promise<void> => {
+const subscribeAndLoadTestRuns = async (): Promise<void> => {
 	let gotEvent = false
 	await onTestRunsChanged((next) => {
 		gotEvent = true
@@ -37,7 +37,7 @@ const start = async (): Promise<void> => {
 const subscribe = (listener: () => void): (() => void) => {
 	if (!started) {
 		started = true
-		start().catch((e: unknown) => {
+		subscribeAndLoadTestRuns().catch((e: unknown) => {
 			void warn(`test runs unavailable: ${String(e)}`)
 		})
 	}
@@ -47,17 +47,17 @@ const subscribe = (listener: () => void): (() => void) => {
 	}
 }
 
-export const isActive = (run: TestRun): boolean =>
-	run.status === 'queued' || run.status === 'running'
+export const isActive = (testRun: TestRun): boolean =>
+	testRun.status === 'queued' || testRun.status === 'running'
 
 export const startRuns = async (spec: RunSpec): Promise<TestRun[]> => {
 	const queued = await startTestRun(spec)
-	for (const run of queued) specs.set(run.id, spec)
+	for (const testRun of queued) specs.set(testRun.id, spec)
 	return queued
 }
 
-export const specOf = (run: TestRun): RunSpec | null =>
-	specs.get(run.id) ?? null
+export const specOf = (testRun: TestRun): RunSpec | null =>
+	specs.get(testRun.id) ?? null
 
 export const useTestRuns = (): readonly TestRun[] =>
 	useSyncExternalStore(subscribe, () => runs)
@@ -65,9 +65,9 @@ export const useTestRuns = (): readonly TestRun[] =>
 export const useMaestroDriving = (serial: string): boolean =>
 	useSyncExternalStore(subscribe, () =>
 		runs.some(
-			(run) =>
-				run.kind === 'maestro' &&
-				run.status === 'running' &&
-				run.serials.includes(serial),
+			(testRun) =>
+				testRun.kind === 'maestro' &&
+				testRun.status === 'running' &&
+				testRun.serials.includes(serial),
 		),
 	)

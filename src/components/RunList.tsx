@@ -46,24 +46,24 @@ const plural = (n: number, word: string): string =>
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
 
-const hasReport = (run: TestRun): boolean =>
-	run.kind === 'playwright' &&
-	(run.status === 'passed' || run.status === 'failed')
+const hasReport = (testRun: TestRun): boolean =>
+	testRun.kind === 'playwright' &&
+	(testRun.status === 'passed' || testRun.status === 'failed')
 
 // The newest running run, else the next queued one, else the newest.
 const defaultRun = (runs: readonly TestRun[]): TestRun | null => {
 	const newestFirst = [...runs].reverse()
 	return (
-		newestFirst.find((run) => run.status === 'running') ??
+		newestFirst.find((testRun) => testRun.status === 'running') ??
 		runs.find(isActive) ??
 		newestFirst[0] ??
 		null
 	)
 }
 
-const waitingText = (run: TestRun | null): string => {
-	if (!run) return 'Run output appears here.'
-	switch (run.status) {
+const waitingText = (testRun: TestRun | null): string => {
+	if (!testRun) return 'Run output appears here.'
+	switch (testRun.status) {
 		case 'queued':
 			return 'Waiting to start…'
 		case 'stopped':
@@ -76,8 +76,8 @@ const waitingText = (run: TestRun | null): string => {
 interface RunListProps {
 	runs: readonly TestRun[]
 	surface: string
-	describe: (run: TestRun) => string
-	onRunAgain: (run: TestRun) => void
+	describe: (testRun: TestRun) => string
+	onRunAgain: (testRun: TestRun) => void
 }
 
 export const RunList = ({
@@ -113,7 +113,8 @@ export const RunList = ({
 		if (added) setTab(added.slot)
 	}
 
-	const selected = runs.find((run) => run.id === chosen) ?? defaultRun(runs)
+	const selected =
+		runs.find((testRun) => testRun.id === chosen) ?? defaultRun(runs)
 	const shown: OutputTab =
 		tab !== 'run' && sides.some((side) => side.slot === tab) ? tab : 'run'
 	const term = selected ? runTerminal(selected) : null
@@ -127,24 +128,24 @@ export const RunList = ({
 		revealFile(path).catch((e: unknown) => fail('reveal', e))
 	}
 
-	const stop = (run: TestRun): void => {
-		stopTestRun(run.id).catch((e: unknown) => fail('stop', e))
+	const stopRun = (testRun: TestRun): void => {
+		stopTestRun(testRun.id).catch((e: unknown) => fail('stop', e))
 	}
 
-	const report = (run: TestRun): void => {
-		openSideTerminal(surface, 'report', () => showTestReport(run.id)).catch(
-			(e: unknown) => fail('report', e),
-		)
+	const report = (testRun: TestRun): void => {
+		openSideTerminal(surface, 'report', () =>
+			showTestReport(testRun.id),
+		).catch((e: unknown) => fail('report', e))
 	}
 
 	const restartSide = (side: SideTerminal): void => {
-		openSideTerminal(surface, side.slot, side.start).catch((e: unknown) =>
-			fail(side.terminal.title, e),
+		openSideTerminal(surface, side.slot, side.startProgram).catch(
+			(e: unknown) => fail(side.terminal.title, e),
 		)
 	}
 
-	const choose = (run: TestRun): void => {
-		setChosen(run.id)
+	const choose = (testRun: TestRun): void => {
+		setChosen(testRun.id)
 		setTab('run')
 	}
 
@@ -163,23 +164,23 @@ export const RunList = ({
 					<p className='run-empty muted'>No runs yet.</p>
 				) : (
 					<ul>
-						{[...runs].reverse().map((run) => (
+						{[...runs].reverse().map((testRun) => (
 							<RunRow
-								key={run.id}
-								run={run}
-								title={describe(run)}
-								selected={run.id === selected?.id}
+								key={testRun.id}
+								testRun={testRun}
+								title={describe(testRun)}
+								selected={testRun.id === selected?.id}
 								othersActive={
 									runs.filter(
 										(other) =>
-											other.batch === run.batch &&
-											other.id !== run.id &&
+											other.batch === testRun.batch &&
+											other.id !== testRun.id &&
 											isActive(other),
 									).length
 								}
-								onSelect={() => choose(run)}
-								onStop={() => stop(run)}
-								onReport={() => report(run)}
+								onSelect={() => choose(testRun)}
+								onStop={() => stopRun(testRun)}
+								onReport={() => report(testRun)}
 								onReveal={reveal}
 							/>
 						))}
@@ -251,7 +252,7 @@ export const RunList = ({
 }
 
 interface RunRowProps {
-	run: TestRun
+	testRun: TestRun
 	title: string
 	selected: boolean
 	othersActive: number
@@ -262,7 +263,7 @@ interface RunRowProps {
 }
 
 const RunRow = ({
-	run,
+	testRun,
 	title,
 	selected,
 	othersActive,
@@ -271,7 +272,7 @@ const RunRow = ({
 	onReport,
 	onReveal,
 }: RunRowProps): JSX.Element => {
-	const failures = run.results.filter((c) => c.outcome === 'failed')
+	const failures = testRun.results.filter((c) => c.outcome === 'failed')
 	return (
 		<li className={selected ? 'run-row selected' : 'run-row'}>
 			<button
@@ -280,26 +281,26 @@ const RunRow = ({
 				onClick={onSelect}
 			>
 				<span className='state-label'>
-					<span className={`dot ${RUN_TONE[run.status]}`} />
-					{run.status}
+					<span className={`dot ${RUN_TONE[testRun.status]}`} />
+					{testRun.status}
 				</span>
 				<span className='run-title' title={title}>
 					{title}
 				</span>
 				<RunTime
-					startedAtMs={run.startedAtMs}
-					endedAtMs={run.endedAtMs}
+					startedAtMs={testRun.startedAtMs}
+					endedAtMs={testRun.endedAtMs}
 				/>
 			</button>
-			<Counts results={run.results} />
-			{run.error && <p className='run-error err'>{run.error}</p>}
-			{run.warnings.length > 0 && (
+			<Counts results={testRun.results} />
+			{testRun.error && <p className='run-error err'>{testRun.error}</p>}
+			{testRun.warnings.length > 0 && (
 				<details className='run-more'>
 					<summary className='warn'>
-						{plural(run.warnings.length, 'warning')}
+						{plural(testRun.warnings.length, 'warning')}
 					</summary>
 					<ul>
-						{run.warnings.map((warning, i) => (
+						{testRun.warnings.map((warning, i) => (
 							<li key={i}>{warning}</li>
 						))}
 					</ul>
@@ -317,13 +318,13 @@ const RunRow = ({
 					)}
 				</ul>
 			)}
-			{run.screenshots.length > 0 && (
+			{testRun.screenshots.length > 0 && (
 				<details className='run-more'>
 					<summary>
-						{plural(run.screenshots.length, 'screenshot')}
+						{plural(testRun.screenshots.length, 'screenshot')}
 					</summary>
 					<ul>
-						{run.screenshots.map((path) => (
+						{testRun.screenshots.map((path) => (
 							<li key={path}>
 								<button
 									className='run-file'
@@ -338,7 +339,7 @@ const RunRow = ({
 				</details>
 			)}
 			<div className='run-actions'>
-				{isActive(run) && (
+				{isActive(testRun) && (
 					<button
 						title={
 							othersActive > 0
@@ -351,7 +352,7 @@ const RunRow = ({
 						Stop
 					</button>
 				)}
-				{hasReport(run) && (
+				{hasReport(testRun) && (
 					<button
 						title='Serve the HTML report and open it in the browser'
 						onClick={onReport}
@@ -362,7 +363,7 @@ const RunRow = ({
 				)}
 				<button
 					title='Show the run files: the JUnit report, logs and screenshots'
-					onClick={() => onReveal(run.artifacts)}
+					onClick={() => onReveal(testRun.artifacts)}
 				>
 					<Icon name='folderOpen' />
 					Files
@@ -439,9 +440,9 @@ const RunTime = ({
 
 	useEffect(() => {
 		if (!ticking) return
-		const tick = (): void => setNow(Date.now())
-		const first = window.setTimeout(tick, 0)
-		const timer = window.setInterval(tick, TICK_MS)
+		const refreshNow = (): void => setNow(Date.now())
+		const first = window.setTimeout(refreshNow, 0)
+		const timer = window.setInterval(refreshNow, TICK_MS)
 		return (): void => {
 			window.clearTimeout(first)
 			window.clearInterval(timer)

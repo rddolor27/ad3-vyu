@@ -43,10 +43,10 @@ const NO_DRAFT: Draft = { picked: new Set(), envText: '' }
 // Kept while the app runs, never saved: test data can hold passwords.
 const drafts = new Map<string, Draft>()
 
-const describe = (run: TestRun): string =>
-	run.serials.length > 1
-		? `${run.target} · ${run.serials.length} devices`
-		: run.target
+const describe = (testRun: TestRun): string =>
+	testRun.serials.length > 1
+		? `${testRun.target} · ${testRun.serials.length} devices`
+		: testRun.target
 
 interface TestsPanelProps {
 	serial: string
@@ -69,7 +69,8 @@ export const TestsPanel = ({
 	const [starting, setStarting] = useState(false)
 	const [problem, setProblem] = useState<string | null>(null)
 	const runs = useTestRuns().filter(
-		(run) => run.kind === 'maestro' && run.serials.includes(serial),
+		(testRun) =>
+			testRun.kind === 'maestro' && testRun.serials.includes(serial),
 	)
 	const active = runs.find(isActive) ?? null
 	const studio =
@@ -146,7 +147,7 @@ export const TestsPanel = ({
 			.catch((e: unknown) => fail('folder picker', e))
 	}
 
-	const start = (spec: RunSpec): void => {
+	const startFlowRun = (spec: RunSpec): void => {
 		setProblem(null)
 		setStarting(true)
 		startRuns(spec)
@@ -154,14 +155,14 @@ export const TestsPanel = ({
 			.finally(() => setStarting(false))
 	}
 
-	const run = (): void => {
+	const runPickedFlows = (): void => {
 		if (!folder) return
 		const env = parseEnv(draft.envText)
 		if (typeof env === 'string') {
 			setProblem(env)
 			return
 		}
-		start({
+		startFlowRun({
 			kind: 'maestro',
 			serials: [serial],
 			folder: folder.path,
@@ -172,8 +173,8 @@ export const TestsPanel = ({
 
 	const runAgain = (previous: TestRun): void => {
 		const spec = specOf(previous)
-		if (spec) start(spec)
-		else run()
+		if (spec) startFlowRun(spec)
+		else runPickedFlows()
 	}
 
 	const toggleStudio = (): void => {
@@ -277,7 +278,7 @@ export const TestsPanel = ({
 						className='primary filled'
 						disabled={blocked !== null || starting}
 						title={blocked ?? `Run on ${deviceName}`}
-						onClick={run}
+						onClick={runPickedFlows}
 					>
 						<Icon name='play' />
 						{picked.length > 0

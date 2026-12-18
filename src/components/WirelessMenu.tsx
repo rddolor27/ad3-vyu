@@ -161,7 +161,7 @@ const WirelessPanel = ({
 	)
 	const codeReady = code.length === 6
 
-	const run = (
+	const runWirelessAction = (
 		pending: string,
 		action: () => Promise<string | null>,
 		done: (serial: string | null) => string,
@@ -178,21 +178,21 @@ const WirelessPanel = ({
 	}
 
 	const connect = (target: string): void =>
-		run(
+		runWirelessAction(
 			`Connecting to ${target}…`,
 			() => connectWireless(target),
 			(serial) => `Connected ${serial ?? target}.`,
 		)
 
 	const disconnect = (serial: string): void =>
-		run(
+		runWirelessAction(
 			`Disconnecting ${serial}…`,
 			() => disconnectWireless(serial).then(() => null),
 			() => `Disconnected ${serial}. It won't reconnect on its own.`,
 		)
 
 	const pair = (target: string): void =>
-		run(
+		runWirelessAction(
 			`Pairing with ${target}…`,
 			() => pairWireless(target, code),
 			(serial) =>
@@ -202,7 +202,7 @@ const WirelessPanel = ({
 		)
 
 	const toWifi = (device: DeviceView): void =>
-		run(
+		runWirelessAction(
 			`Switching ${device.name} to Wi-Fi; adb on the device restarts…`,
 			() => switchToWifi(device.serial),
 			(serial) =>

@@ -241,7 +241,7 @@ const configure = (): void => {
 	prependNext = true
 }
 
-const decode = (data: Uint8Array, key: boolean): void => {
+const decode = (frameBytes: Uint8Array, key: boolean): void => {
 	if (failed) return
 	// Hidden: skip decoding; showing again asks for a key frame.
 	if (!visible) {
@@ -258,12 +258,12 @@ const decode = (data: Uint8Array, key: boolean): void => {
 		requestKey()
 		return
 	}
-	let chunk = data
+	let chunk = frameBytes
 	if (key && prependNext && config) {
 		// SPS/PPS and the IDR frame go into one "key" chunk.
-		chunk = new Uint8Array(config.length + data.length)
+		chunk = new Uint8Array(config.length + frameBytes.length)
 		chunk.set(config, 0)
-		chunk.set(data, config.length)
+		chunk.set(frameBytes, config.length)
 		prependNext = false
 	}
 	try {
@@ -337,8 +337,13 @@ const sendSnapshot = (): void => {
 
 const isBlank = (): boolean => {
 	if (!canvas || !ctx || !drawn) return false
-	const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-	const pixels = new Uint32Array(data.buffer)
+	const { data: rgbaBytes } = ctx.getImageData(
+		0,
+		0,
+		canvas.width,
+		canvas.height,
+	)
+	const pixels = new Uint32Array(rgbaBytes.buffer)
 	// Little-endian RGBA: alpha is the top byte. Black is every colour below 32.
 	return pixels.every((pixel) => (pixel & 0x00e0e0e0) === 0)
 }

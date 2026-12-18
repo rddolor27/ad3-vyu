@@ -8,7 +8,7 @@ export interface DeviceTerminals {
 }
 
 export interface TerminalControls {
-	send: (data: string) => void
+	send: (input: string) => void
 	clear: () => void
 }
 
@@ -28,7 +28,7 @@ const subscribe = (listener: () => void): (() => void) => {
 	}
 }
 
-const update = (serial: string, next: DeviceTerminals): void => {
+const setDeviceTerminals = (serial: string, next: DeviceTerminals): void => {
 	terminals.set(serial, next)
 	emit()
 }
@@ -40,7 +40,7 @@ export const addTerminal = (session: TerminalStarted): void => {
 	const { serial } = session
 	if (serial === null) return
 	const current = terminals.get(serial) ?? EMPTY
-	update(serial, {
+	setDeviceTerminals(serial, {
 		sessions: [...current.sessions, session],
 		active: session.id,
 	})
@@ -53,7 +53,7 @@ export const replaceTerminal = (
 	const { serial } = session
 	if (serial === null) return
 	const current = terminals.get(serial) ?? EMPTY
-	update(serial, {
+	setDeviceTerminals(serial, {
 		sessions: current.sessions.map((s) => (s.id === oldId ? session : s)),
 		active: current.active === oldId ? session.id : current.active,
 	})
@@ -64,7 +64,7 @@ export const removeTerminal = (serial: string, id: string): void => {
 	const index = current.sessions.findIndex((s) => s.id === id)
 	const sessions = current.sessions.filter((s) => s.id !== id)
 	const fallback = sessions[Math.min(index, sessions.length - 1)]?.id ?? null
-	update(serial, {
+	setDeviceTerminals(serial, {
 		sessions,
 		active: current.active === id ? fallback : current.active,
 	})
@@ -72,7 +72,7 @@ export const removeTerminal = (serial: string, id: string): void => {
 
 export const activateTerminal = (serial: string, id: string): void => {
 	const current = terminals.get(serial) ?? EMPTY
-	update(serial, { ...current, active: id })
+	setDeviceTerminals(serial, { ...current, active: id })
 }
 
 export const registerControls = (
@@ -85,8 +85,8 @@ export const registerControls = (
 	}
 }
 
-export const typeInto = (id: string, data: string): void => {
-	controls.get(id)?.send(data)
+export const typeInto = (id: string, input: string): void => {
+	controls.get(id)?.send(input)
 }
 
 export const clearTerminal = (id: string): void => {

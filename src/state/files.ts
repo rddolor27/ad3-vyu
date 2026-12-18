@@ -123,7 +123,7 @@ const isInside = (path: string, dir: string): boolean =>
 	path.startsWith(dir === ROOT ? ROOT : `${dir}/`)
 
 const createStore = (serial: string): TreeStore => {
-	let data: TreeData = {
+	let treeData: TreeData = {
 		folders: new Map(),
 		expanded: new Set(),
 		selection: EMPTY_SELECTION,
@@ -133,8 +133,8 @@ const createStore = (serial: string): TreeStore => {
 	// Children reached by path inside folders Android won't list in full.
 	const extras = new Map<string, Set<string>>()
 
-	const update = (next: Partial<TreeData>): void => {
-		data = { ...data, ...next }
+	const updateTree = (next: Partial<TreeData>): void => {
+		treeData = { ...treeData, ...next }
 		for (const listener of listeners) listener()
 	}
 
@@ -161,15 +161,18 @@ const createStore = (serial: string): TreeStore => {
 	}
 
 	const setFolder = (path: string, folder: FolderState): void => {
-		update({
-			folders: new Map(data.folders).set(path, withExtras(path, folder)),
+		updateTree({
+			folders: new Map(treeData.folders).set(
+				path,
+				withExtras(path, folder),
+			),
 		})
 	}
 
 	const load = (path: string): Promise<FolderState> => {
 		const inflight = pending.get(path)
 		if (inflight) return inflight
-		const known = data.folders.get(path)
+		const known = treeData.folders.get(path)
 		setFolder(path, {
 			entries: known?.entries ?? null,
 			loading: true,
@@ -179,20 +182,20 @@ const createStore = (serial: string): TreeStore => {
 		const request = fetchFolder(serial, path).then((folder) => {
 			pending.delete(path)
 			setFolder(path, folder)
-			return data.folders.get(path) ?? folder
+			return treeData.folders.get(path) ?? folder
 		})
 		pending.set(path, request)
 		return request
 	}
 
 	const ensure = (path: string): Promise<FolderState> => {
-		const known = data.folders.get(path)
+		const known = treeData.folders.get(path)
 		return known && !known.loading ? Promise.resolve(known) : load(path)
 	}
 
 	const isShown = (path: string): boolean => {
 		for (let dir = parentPath(path); dir !== ROOT; dir = parentPath(dir)) {
-			if (!data.expanded.has(dir)) return false
+			if (!treeData.expanded.has(dir)) return false
 		}
 		return true
 	}
@@ -201,34 +204,34 @@ const createStore = (serial: string): TreeStore => {
 		const names = extras.get(dir) ?? new Set<string>()
 		names.add(name)
 		extras.set(dir, names)
-		const folder = data.folders.get(dir)
+		const folder = treeData.folders.get(dir)
 		if (folder) setFolder(dir, folder)
 	}
 
 	const expand = (path: string): void => {
-		if (!data.expanded.has(path)) {
-			update({ expanded: new Set(data.expanded).add(path) })
+		if (!treeData.expanded.has(path)) {
+			updateTree({ expanded: new Set(treeData.expanded).add(path) })
 		}
-		const known = data.folders.get(path)
+		const known = treeData.folders.get(path)
 		if (!known || (known.error !== null && !known.loading)) void load(path)
 	}
 
 	const collapse = (path: string): void => {
-		if (!data.expanded.has(path)) return
-		const expanded = new Set(data.expanded)
+		if (!treeData.expanded.has(path)) return
+		const expanded = new Set(treeData.expanded)
 		expanded.delete(path)
-		const { selection } = data
+		const { selection } = treeData
 		// As in any tree view, a selection inside a folder moves to it when it closes.
 		const hidden =
 			(selection.lead !== null && isInside(selection.lead, path)) ||
 			[...selection.paths].some((selected) => isInside(selected, path))
-		update({ expanded, selection: hidden ? single(path) : selection })
+		updateTree({ expanded, selection: hidden ? single(path) : selection })
 	}
 
 	const collapseAll = (): void => {
-		const { lead } = data.selection
+		const { lead } = treeData.selection
 		const top = lead === null ? null : `/${lead.split('/')[1] ?? ''}`
-		update({
+		updateTree({
 			expanded: new Set(),
 			selection:
 				top === null || top === ROOT ? EMPTY_SELECTION : single(top),
@@ -237,7 +240,7 @@ const createStore = (serial: string): TreeStore => {
 
 	const reload = (paths: readonly string[]): void => {
 		for (const path of new Set(paths)) {
-			if (path === ROOT || data.folders.has(path)) void load(path)
+			if (path === ROOT || treeData.folders.has(path)) void load(path)
 		}
 	}
 
@@ -252,20 +255,20 @@ const createStore = (serial: string): TreeStore => {
 					return `${path} doesn't exist on the device`
 				addExtra(dir, name)
 			}
-			if (dir !== ROOT && !data.expanded.has(dir)) {
-				update({ expanded: new Set(data.expanded).add(dir) })
+			if (dir !== ROOT && !treeData.expanded.has(dir)) {
+				updateTree({ expanded: new Set(treeData.expanded).add(dir) })
 			}
 			dir = path
 		}
 		if (parts.length === 0) {
-			update({ selection: EMPTY_SELECTION })
+			updateTree({ selection: EMPTY_SELECTION })
 			return null
 		}
-		const entry = data.folders
+		const entry = treeData.folders
 			.get(parentPath(target))
 			?.entries?.find((e) => e.name === parts[parts.length - 1])
 		if (entry && isFolderEntry(entry)) expand(target)
-		update({ selection: single(target) })
+		updateTree({ selection: single(target) })
 		return null
 	}
 
@@ -276,18 +279,18 @@ const createStore = (serial: string): TreeStore => {
 				listeners.delete(listener)
 			}
 		},
-		snapshot: () => data,
+		snapshot: () => treeData,
 		actions: {
 			toggle: (path) =>
-				data.expanded.has(path) ? collapse(path) : expand(path),
+				treeData.expanded.has(path) ? collapse(path) : expand(path),
 			expand,
 			collapse,
 			collapseAll,
 			reload,
 			refresh: () =>
-				reload([ROOT, ...[...data.expanded].filter(isShown)]),
+				reload([ROOT, ...[...treeData.expanded].filter(isShown)]),
 			reveal,
-			select: (selection) => update({ selection }),
+			select: (selection) => updateTree({ selection }),
 		},
 	}
 }
@@ -305,11 +308,11 @@ const storeFor = (serial: string): TreeStore => {
 
 export const useFileTree = (serial: string): FileTree => {
 	const store = storeFor(serial)
-	const data = useSyncExternalStore(store.subscribe, store.snapshot)
+	const treeData = useSyncExternalStore(store.subscribe, store.snapshot)
 
 	useEffect(() => {
 		store.actions.refresh()
 	}, [store])
 
-	return { ...data, ...store.actions }
+	return { ...treeData, ...store.actions }
 }

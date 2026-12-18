@@ -92,9 +92,9 @@ export const TerminalView = ({
 		let exited = false
 		let timer = 0
 
-		const send = (data: string): void => {
+		const send = (input: string): void => {
 			if (socket?.readyState === WebSocket.OPEN) {
-				socket.send(encoder.encode(data))
+				socket.send(encoder.encode(input))
 			}
 		}
 		const sendSize = (): void => {
@@ -161,7 +161,7 @@ export const TerminalView = ({
 			})
 		}
 
-		const data = term.onData((input) => {
+		const inputSubscription = term.onData((input) => {
 			if (!exited) {
 				send(input)
 			} else if (input === '\r') {
@@ -208,7 +208,7 @@ export const TerminalView = ({
 			unregister()
 			observer.disconnect()
 			host.removeEventListener('contextmenu', onContextMenu)
-			data.dispose()
+			inputSubscription.dispose()
 			resize.dispose()
 			socket?.close()
 			term.dispose()

@@ -69,12 +69,12 @@ const projectLabel = (session: TerminalStarted): string =>
 
 const projectSpec = (
 	path: string,
-	run: boolean,
+	shouldRun: boolean,
 	shell: string | null,
 ): TerminalSpec =>
 	shell === null
-		? { kind: 'project', path, run }
-		: { kind: 'project', path, run, shell }
+		? { kind: 'project', path, run: shouldRun }
+		: { kind: 'project', path, run: shouldRun, shell }
 
 const shellLabel = (
 	shells: readonly ShellInfo[],
@@ -108,7 +108,10 @@ export const TerminalPanel = ({
 	const [failure, setFailure] = useState<string | null>(null)
 	const panelRef = useRef<HTMLDivElement>(null)
 
-	const start = (spec: TerminalSpec, replacing: string | null): void => {
+	const startTerminalTab = (
+		spec: TerminalSpec,
+		replacing: string | null,
+	): void => {
 		if (busy) return
 		setBusy(true)
 		setFailure(null)
@@ -129,7 +132,7 @@ export const TerminalPanel = ({
 	}
 
 	const openProject = (path: string): void =>
-		start(projectSpec(path, true, shell?.id ?? null), null)
+		startTerminalTab(projectSpec(path, true, shell?.id ?? null), null)
 
 	const pickFolder = (): void => {
 		open({
@@ -151,7 +154,7 @@ export const TerminalPanel = ({
 			session.kind === 'device' || session.cwd === null
 				? { kind: 'device' }
 				: projectSpec(session.cwd, false, session.shell)
-		start(spec, session.id)
+		startTerminalTab(spec, session.id)
 	}
 
 	const close = (id: string): void => {
@@ -222,7 +225,9 @@ export const TerminalPanel = ({
 				<div className='terminal-controls'>
 					<button
 						disabled={busy}
-						onClick={() => start({ kind: 'device' }, null)}
+						onClick={() =>
+							startTerminalTab({ kind: 'device' }, null)
+						}
 					>
 						<Icon name='terminal' />
 						Device shell
@@ -328,7 +333,9 @@ export const TerminalPanel = ({
 						<div className='terminal-empty-actions'>
 							<button
 								disabled={busy}
-								onClick={() => start({ kind: 'device' }, null)}
+								onClick={() =>
+									startTerminalTab({ kind: 'device' }, null)
+								}
 							>
 								<Icon name='terminal' />
 								Device shell

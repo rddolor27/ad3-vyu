@@ -164,7 +164,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 
 	const focusGrid = (): void => gridRef.current?.focus()
 
-	const run = async (
+	const runExplorerAction = async (
 		busyText: string,
 		action: () => Promise<Status | null>,
 	): Promise<void> => {
@@ -178,7 +178,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 	}
 
 	const upload = async (paths: string[], dir: string): Promise<void> => {
-		await run(
+		await runExplorerAction(
 			`Uploading ${count(paths.length, 'file')} to ${dir}…`,
 			async () => {
 				const failed: string[] = []
@@ -356,7 +356,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 
 	const openOnPc = (row: EntryRow): void => {
 		if (busy) return
-		void run(`Opening ${row.entry.name}…`, async () => {
+		void runExplorerAction(`Opening ${row.entry.name}…`, async () => {
 			const opened = await openFile(serial, at(row.path))
 			return opened.launched
 				? {
@@ -392,7 +392,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			targets.length === 1 && first
 				? first.entry.name
 				: count(targets.length, 'item')
-		void run(`Saving ${label}…`, async () => {
+		void runExplorerAction(`Saving ${label}…`, async () => {
 			const saved = await saveAs(serial, items)
 			if (!saved) return null
 			const failed = saved.failed.length
@@ -442,7 +442,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 		setCreating(null)
 		focusGrid()
 		const path = joinPath(dir, name)
-		void run(`Creating ${name}…`, async () => {
+		void runExplorerAction(`Creating ${name}…`, async () => {
 			if (kind === 'dir') await makeDir(serial, at(path))
 			else await makeFile(serial, at(path))
 			tree.reload([dir])
@@ -477,7 +477,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			targets.length === 1 && first
 				? first.path
 				: count(targets.length, 'item')
-		void run(`Deleting ${label}…`, async () => {
+		void runExplorerAction(`Deleting ${label}…`, async () => {
 			const failed: string[] = []
 			for (const row of targets) {
 				try {
@@ -541,17 +541,20 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 
 	const findMatch = (
 		query: string,
-		step: number,
+		direction: number,
 		skipCurrent: boolean,
 	): EntryRow | undefined => {
 		const total = entryRows.length
-		const start = Math.max(
+		const startIndex = Math.max(
 			0,
 			entryRows.findIndex((row) => row.path === selection.lead),
 		)
 		for (let offset = skipCurrent ? 1 : 0; offset < total; offset += 1) {
 			const row =
-				entryRows[(((start + step * offset) % total) + total) % total]
+				entryRows[
+					(((startIndex + direction * offset) % total) + total) %
+						total
+				]
 			if (row && matches(row.entry.name, query)) return row
 		}
 		return undefined
@@ -594,7 +597,7 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 			1,
 			Math.floor((scrollRef.current?.clientHeight ?? ROW_H) / ROW_H) - 1,
 		)
-		const step = (by: number): void => {
+		const moveBy = (by: number): void => {
 			const next =
 				index < 0
 					? by > 0
@@ -617,13 +620,13 @@ export const FileExplorer = ({ serial }: FileExplorerProps): JSX.Element => {
 		} else if (ctrl && e.key.toLowerCase() === 's') {
 			saveRows(savable)
 		} else if (e.key === 'ArrowDown') {
-			step(1)
+			moveBy(1)
 		} else if (e.key === 'ArrowUp') {
-			step(-1)
+			moveBy(-1)
 		} else if (e.key === 'PageDown') {
-			step(page)
+			moveBy(page)
 		} else if (e.key === 'PageUp') {
-			step(-page)
+			moveBy(-page)
 		} else if (e.key === 'Home') {
 			moveTo(entryRows[0], e.shiftKey)
 		} else if (e.key === 'End') {
@@ -1248,16 +1251,16 @@ interface HighlightProps {
 
 const Highlight = ({ text, query }: HighlightProps): JSX.Element => {
 	const lower = text.toLowerCase()
-	const start =
+	const matchStart =
 		query && lower.length === text.length
 			? lower.indexOf(query.toLowerCase())
 			: -1
-	if (!query || start < 0) return <>{text}</>
-	const end = start + query.length
+	if (!query || matchStart < 0) return <>{text}</>
+	const end = matchStart + query.length
 	return (
 		<>
-			{text.slice(0, start)}
-			<mark>{text.slice(start, end)}</mark>
+			{text.slice(0, matchStart)}
+			<mark>{text.slice(matchStart, end)}</mark>
 			{text.slice(end)}
 		</>
 	)

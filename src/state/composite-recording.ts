@@ -181,7 +181,7 @@ export const useCompositeRecording = ({
 		[giveUp],
 	)
 
-	const start = useCallback(async (): Promise<void> => {
+	const startCompositeRecording = useCallback(async (): Promise<void> => {
 		setBusy(true)
 		try {
 			const composite = await planRef.current()
@@ -272,7 +272,7 @@ export const useCompositeRecording = ({
 		}
 	}, [abort, showNote])
 
-	const stop = useCallback((): void => {
+	const stopCompositeRecording = useCallback((): void => {
 		const active = activeRef.current
 		if (!active || active.stopping) return
 		active.stopping = true
@@ -290,9 +290,9 @@ export const useCompositeRecording = ({
 		disposedRef.current = false
 		return (): void => {
 			disposedRef.current = true
-			stop()
+			stopCompositeRecording()
 		}
-	}, [stop])
+	}, [stopCompositeRecording])
 
 	useEffect(() => {
 		let live = true
@@ -327,8 +327,8 @@ export const useCompositeRecording = ({
 
 	const toggle = (): void => {
 		if (busy) return
-		if (since === null) void start()
-		else stop()
+		if (since === null) void startCompositeRecording()
+		else stopCompositeRecording()
 	}
 
 	return { since, busy, toggle }

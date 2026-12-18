@@ -214,7 +214,7 @@ const trackDrag = (
 ): void => {
 	e.preventDefault()
 	e.currentTarget.setPointerCapture(e.pointerId)
-	const start = { x: e.clientX, y: e.clientY }
+	const dragStart = { x: e.clientX, y: e.clientY }
 	let dragging = false
 	const onMove = (ev: PointerEvent): void => {
 		// A button released outside the window is never reported.
@@ -222,8 +222,8 @@ const trackDrag = (
 			onUp()
 			return
 		}
-		const dx = Math.round(ev.clientX - start.x)
-		const dy = Math.round(ev.clientY - start.y)
+		const dx = Math.round(ev.clientX - dragStart.x)
+		const dy = Math.round(ev.clientY - dragStart.y)
 		if (!dragging && Math.hypot(dx, dy) < DRAG_START_PX) return
 		dragging = true
 		onDelta(dx, dy)

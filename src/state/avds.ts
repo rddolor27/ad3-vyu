@@ -77,9 +77,9 @@ interface AvdActionsInput {
 
 export interface AvdActions {
 	busy: ReadonlyMap<string, AvdBusy>
-	start: (avd: Avd, options?: StartOptions) => Promise<boolean>
-	stop: (avd: Avd) => Promise<boolean>
-	remove: (avd: Avd) => Promise<boolean>
+	startAvd: (avd: Avd, options?: StartOptions) => Promise<boolean>
+	stopAvd: (avd: Avd) => Promise<boolean>
+	removeAvd: (avd: Avd) => Promise<boolean>
 }
 
 const withEntry = (
@@ -122,7 +122,7 @@ export const useAvdActions = ({
 		}
 	}
 
-	const run = async (
+	const runAvdTask = async (
 		avd: Avd,
 		kind: AvdBusy,
 		task: () => Promise<string>,
@@ -152,30 +152,30 @@ export const useAvdActions = ({
 		return ok
 	}
 
-	const start = (avd: Avd, options?: StartOptions): Promise<boolean> =>
-		run(avd, 'starting', async () => {
+	const startAvd = (avd: Avd, options?: StartOptions): Promise<boolean> =>
+		runAvdTask(avd, 'starting', async () => {
 			const serial = await startEmulator(avd.name, options)
 			void info(`emulator ${avd.name} started as ${serial}`)
 			onOpen(serial)
 			return `${avdTitle(avd)} is starting without a window. Its tab shows the screen once Android has started.`
 		})
 
-	const stop = (avd: Avd): Promise<boolean> => {
+	const stopAvd = (avd: Avd): Promise<boolean> => {
 		const { serial } = avd
 		if (!serial) return Promise.resolve(false)
-		return run(avd, 'stopping', async () => {
+		return runAvdTask(avd, 'stopping', async () => {
 			await stopEmulator(serial)
 			void info(`emulator ${serial} stopping`)
 			return `${avdTitle(avd)} is shutting down.`
 		})
 	}
 
-	const remove = (avd: Avd): Promise<boolean> =>
-		run(avd, 'deleting', async () => {
+	const removeAvd = (avd: Avd): Promise<boolean> =>
+		runAvdTask(avd, 'deleting', async () => {
 			await deleteAvd(avd.name)
 			void info(`emulator ${avd.name} deleted`)
 			return `Deleted ${avdTitle(avd)}.`
 		})
 
-	return { busy, start, stop, remove }
+	return { busy, startAvd, stopAvd, removeAvd }
 }

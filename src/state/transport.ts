@@ -14,7 +14,7 @@ export const useLoopbackCheck = (): LoopbackState => {
 
 	useEffect(() => {
 		let live = true
-		const run = async (): Promise<void> => {
+		const runLoopbackCheck = async (): Promise<void> => {
 			try {
 				const result = await checkLoopback(await getEndpoint())
 				if (result.ok) {
@@ -30,7 +30,7 @@ export const useLoopbackCheck = (): LoopbackState => {
 				if (live) setState({ phase: 'failed', error: String(e) })
 			}
 		}
-		void run()
+		void runLoopbackCheck()
 		return (): void => {
 			live = false
 		}

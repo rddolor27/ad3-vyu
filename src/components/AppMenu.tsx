@@ -56,7 +56,10 @@ export const AppMenu = ({ serial }: AppMenuProps): JSX.Element => {
 		setPicking(false)
 	}
 
-	const run = (busyText: string, action: () => Promise<string>): void => {
+	const runMenuAction = (
+		busyText: string,
+		action: () => Promise<string>,
+	): void => {
 		if (busy) return
 		setBusy(true)
 		showNote(busyText, { busy: true })
@@ -74,13 +77,15 @@ export const AppMenu = ({ serial }: AppMenuProps): JSX.Element => {
 	const act = (action: AppAction): void => {
 		if (!appPackage) return
 		close()
-		run(BUSY_TEXT[action], () => appAction(serial, appPackage, action))
+		runMenuAction(BUSY_TEXT[action], () =>
+			appAction(serial, appPackage, action),
+		)
 	}
 
 	const pick = (next: string): void => {
 		close()
 		if (next === appPackage) return
-		run(`Switching to ${next}…`, async () => {
+		runMenuAction(`Switching to ${next}…`, async () => {
 			await setAppPackage(next)
 			return `Your app is now ${next}`
 		})
@@ -92,7 +97,7 @@ export const AppMenu = ({ serial }: AppMenuProps): JSX.Element => {
 	}
 
 	const installPicked = (file: File): void => {
-		run(`Installing ${file.name}…`, async () =>
+		runMenuAction(`Installing ${file.name}…`, async () =>
 			installApkBytes(
 				serial,
 				file.name,

@@ -165,7 +165,7 @@ const encodeFrame = (p: Pipeline, now: number): void => {
 	encoded += 1
 }
 
-const tick = (): void => {
+const encodeIfDue = (): void => {
 	if (!pipeline || stopping || finished) return
 	const now = performance.now()
 	if (!dirty && now - lastEncodeAt < KEEPALIVE_MS) return
@@ -195,12 +195,12 @@ const sendChunk = (chunk: EncodedVideoChunk): void => {
 	}
 }
 
-const openSocket = (init: GridRecorderInit): Promise<WebSocket> =>
+const openSocket = (recorderInit: GridRecorderInit): Promise<WebSocket> =>
 	new Promise((resolve, reject) => {
 		const ws = connect(
-			{ port: init.port, token: init.token },
+			{ port: recorderInit.port, token: recorderInit.token },
 			'record',
-			init.recordingId,
+			recorderInit.recordingId,
 		)
 		socket = ws
 		ws.addEventListener('open', () => resolve(ws), { once: true })
@@ -250,12 +250,20 @@ const finish = async (): Promise<void> => {
 	}
 }
 
-const start = async (init: GridRecorderInit): Promise<void> => {
+const startRecording = async (
+	recorderInit: GridRecorderInit,
+): Promise<void> => {
 	try {
-		cells = init.cells ?? null
-		const config = await pickEncoderConfig(init.width, init.height)
-		const ws = await openSocket(init)
-		const canvas = new OffscreenCanvas(init.width, init.height)
+		cells = recorderInit.cells ?? null
+		const config = await pickEncoderConfig(
+			recorderInit.width,
+			recorderInit.height,
+		)
+		const ws = await openSocket(recorderInit)
+		const canvas = new OffscreenCanvas(
+			recorderInit.width,
+			recorderInit.height,
+		)
 		const ctx = canvas.getContext('2d', { alpha: false })
 		if (!ctx) throw new Error('No 2D context for the compositor.')
 		const encoder = new VideoEncoder({
@@ -273,8 +281,11 @@ const start = async (init: GridRecorderInit): Promise<void> => {
 			if (!stopping) fail('The recording connection failed.')
 		})
 		lastEncodeAt = performance.now()
-		ticker = self.setInterval(tick, TICK_MS)
-		log('info', `encoding ${config.codec} ${init.width}x${init.height}`)
+		ticker = self.setInterval(encodeIfDue, TICK_MS)
+		log(
+			'info',
+			`encoding ${config.codec} ${recorderInit.width}x${recorderInit.height}`,
+		)
 		post({ type: 'started' })
 		if (stopRequested) void finish()
 	} catch (e) {
@@ -312,7 +323,7 @@ const removeTile = (key: string): void => {
 self.onmessage = (e: MessageEvent<GridRecorderRequest>): void => {
 	const request = e.data
 	if (request.type === 'init') {
-		void start(request)
+		void startRecording(request)
 	} else if (request.type === 'add') {
 		addTile(request)
 	} else if (request.type === 'remove') {

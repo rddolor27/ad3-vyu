@@ -327,7 +327,7 @@ export const ScreenView = ({
 		}, 1000)
 		cleanups.push(() => window.clearInterval(idleTimer))
 
-		const start = async (): Promise<void> => {
+		const startMirrorStream = async (): Promise<void> => {
 			try {
 				const ep = await getEndpoint()
 				// A mount cancelled meanwhile (StrictMode, fast tab switch) must
@@ -348,7 +348,7 @@ export const ScreenView = ({
 				video.width = started.width
 				video.height = started.height
 				setSize({ width: started.width, height: started.height })
-				const init: WorkerInit = {
+				const workerInit: WorkerInit = {
 					type: 'init',
 					canvas: offscreen,
 					port: ep.port,
@@ -356,7 +356,7 @@ export const ScreenView = ({
 					sessionId,
 					software: softwareStreams.has(streamKey),
 				}
-				worker.postMessage(init, [offscreen])
+				worker.postMessage(workerInit, [offscreen])
 				setTapWorker(worker)
 				controlRef.current = openControl(ep, sessionId)
 				setPhase({ kind: 'streaming' })
@@ -367,7 +367,7 @@ export const ScreenView = ({
 				fail(String(e))
 			}
 		}
-		void start()
+		void startMirrorStream()
 
 		onSessionState((state) => {
 			if (!live || state.sessionId !== sessionId) return

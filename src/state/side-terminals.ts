@@ -8,7 +8,7 @@ export type SideSlot = 'studio' | 'report' | 'codegen' | 'ui'
 export interface SideTerminal {
 	slot: SideSlot
 	terminal: TerminalStarted
-	start: () => Promise<TerminalStarted>
+	startProgram: () => Promise<TerminalStarted>
 }
 
 const EMPTY: readonly SideTerminal[] = []
@@ -22,12 +22,15 @@ const subscribe = (listener: () => void): (() => void) => {
 	}
 }
 
-const update = (surface: string, next: readonly SideTerminal[]): void => {
+const setSideTerminals = (
+	surface: string,
+	next: readonly SideTerminal[],
+): void => {
 	surfaces.set(surface, next)
 	for (const listener of listeners) listener()
 }
 
-const stop = (terminal: TerminalStarted): void => {
+const stopSideTerminal = (terminal: TerminalStarted): void => {
 	stopTerminal(terminal.id).catch((e: unknown) => {
 		void warn(`terminal ${terminal.id}: stop failed: ${String(e)}`)
 	})
@@ -41,26 +44,26 @@ export const closeSideTerminal = (surface: string, slot: SideSlot): void => {
 	const current = surfaces.get(surface) ?? EMPTY
 	const old = current.find((side) => side.slot === slot)
 	if (!old) return
-	update(
+	setSideTerminals(
 		surface,
 		current.filter((side) => side.slot !== slot),
 	)
-	stop(old.terminal)
+	stopSideTerminal(old.terminal)
 }
 
 // A slot holds one program: the one already there stops first.
 export const openSideTerminal = async (
 	surface: string,
 	slot: SideSlot,
-	start: () => Promise<TerminalStarted>,
+	startProgram: () => Promise<TerminalStarted>,
 ): Promise<void> => {
 	closeSideTerminal(surface, slot)
-	const terminal = await start()
+	const terminal = await startProgram()
 	const current = surfaces.get(surface) ?? EMPTY
 	const replaced = current.find((side) => side.slot === slot)
-	update(surface, [
+	setSideTerminals(surface, [
 		...current.filter((side) => side.slot !== slot),
-		{ slot, terminal, start },
+		{ slot, terminal, startProgram },
 	])
-	if (replaced) stop(replaced.terminal)
+	if (replaced) stopSideTerminal(replaced.terminal)
 }

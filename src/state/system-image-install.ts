@@ -22,7 +22,7 @@ export interface InstallFailure {
 export interface SystemImageInstall {
 	active: InstallProgress | null
 	failure: InstallFailure | null
-	start: (image: RemoteImage, acceptLicense: boolean) => void
+	startImageInstall: (image: RemoteImage, acceptLicense: boolean) => void
 	cancel: () => void
 	dismiss: (id: string) => void
 }
@@ -86,7 +86,7 @@ export const useSystemImageInstall = (
 		let finishedEarly = false
 		const unlisteners: UnlistenFn[] = []
 
-		const init = async (): Promise<void> => {
+		const subscribeAndLoadInstall = async (): Promise<void> => {
 			const unlisten = await onSystemImageProgress((progress) => {
 				if (!live) return
 				if (isInstallFinished(progress)) finishedEarly = true
@@ -108,7 +108,7 @@ export const useSystemImageInstall = (
 				track(running)
 			}
 		}
-		init().catch((e: unknown) => {
+		subscribeAndLoadInstall().catch((e: unknown) => {
 			void warn(`system image install state unavailable: ${String(e)}`)
 		})
 
@@ -118,7 +118,10 @@ export const useSystemImageInstall = (
 		}
 	}, [apply, track])
 
-	const start = (image: RemoteImage, acceptLicense: boolean): void => {
+	const startImageInstall = (
+		image: RemoteImage,
+		acceptLicense: boolean,
+	): void => {
 		const { id } = image
 		if (activeRef.current !== null) return
 		cancelRequested.current = false
@@ -155,5 +158,5 @@ export const useSystemImageInstall = (
 		setFailure((current) => (current?.id === id ? null : current))
 	}, [])
 
-	return { active, failure, start, cancel, dismiss }
+	return { active, failure, startImageInstall, cancel, dismiss }
 }
