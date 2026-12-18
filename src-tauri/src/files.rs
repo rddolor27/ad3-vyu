@@ -40,13 +40,15 @@ const PROTECTED: &[&str] = &[
     "/data/local/tmp",
 ];
 
-// Types the OS runs instead of showing (Outlook's blocked list and more): Open never launches them.
+// Types the OS runs instead of showing (Outlook's blocked list plus macOS and Linux launchables): Open never launches them.
 const RISKY_EXTENSIONS: &[&str] = &[
+    "action",
     "ade",
     "adp",
     "app",
     "appimage",
     "appinstaller",
+    "applescript",
     "application",
     "appref-ms",
     "appx",
@@ -75,6 +77,7 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "diagpkg",
     "dll",
     "exe",
+    "fish",
     "fxp",
     "gadget",
     "grp",
@@ -115,6 +118,7 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "mdz",
     "mht",
     "mhtml",
+    "mpkg",
     "msc",
     "msh",
     "msh1",
@@ -133,6 +137,7 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "osd",
     "pcd",
     "pif",
+    "pkg",
     "pl",
     "plg",
     "prf",
@@ -159,6 +164,8 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "reg",
     "run",
     "scf",
+    "scpt",
+    "scptd",
     "scr",
     "sct",
     "search-ms",
@@ -168,9 +175,11 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "shb",
     "shs",
     "sys",
+    "terminal",
     "theme",
     "themepack",
     "tmp",
+    "tool",
     "url",
     "vb",
     "vbe",
@@ -191,6 +200,7 @@ const RISKY_EXTENSIONS: &[&str] = &[
     "xbap",
     "xll",
     "xnk",
+    "zsh",
 ];
 
 static LAST_SAVE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
